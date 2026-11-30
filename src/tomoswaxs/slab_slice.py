@@ -45,7 +45,10 @@ class SlabSlice:
         self.state.update(slice_loading=False,slice_level=-1,slice_preview=False,slice_target_level=-1)
         self.state.slice_visible=False
         self.state.client_only('slice_visible')
-        self._slice_zoom=None  # None follows fit; otherwise screen pixels per section pixel.
+        self._slice_zoom=None  # None uses the crop reference fit; otherwise pixels per finest voxel.
+        self._slice_frame_key=None
+        self._slice_reference_half=None
+        self._slice_pan_limit=0.
         self._slice_geometry=None
         self._slice_pan=np.zeros(2)
         self._slice_panning=False
@@ -56,15 +59,8 @@ class SlabSlice:
         self.slice_renderer=vtk.vtkRenderer()
         self.slice_renderer.SetBackground(.05,.06,.08)
         self.slice_window.AddRenderer(self.slice_renderer)
-        self.slice_reslice=vtk.vtkImageResliceToColors()
-        self.slice_reslice.SetOutputDimensionality(2)
-        self.slice_reslice.SetInterpolationModeToLinear()
-        self.slice_reslice.SetLookupTable(self.colors)
-        self.slice_reslice.SetBackgroundColor(0,0,0,0)
-        self.slice_reslice.BorderOff()
         self.slice_actor=vtk.vtkImageActor()
         self.slice_actor.VisibilityOff()
-        self.slice_actor.GetMapper().SetInputConnection(self.slice_reslice.GetOutputPort())
         self.slice_renderer.AddActor(self.slice_actor)
         self.slice_renderer.GetActiveCamera().ParallelProjectionOn()
         interactor=vtk.vtkRenderWindowInteractor()
@@ -82,36 +78,52 @@ class SlabSlice:
         self.server.controller.on_server_exited.add(self.close_slab_slice)
         self.slice_window.AddObserver(vtk.vtkCommand.StartEvent,self.refresh_slab_slice)
 
+    def slice_reference_fit(self):
+        width,height=np.maximum(1,self.slice_window.GetSize())
+        base=self._slice_geometry[2]
+        return float(min(np.array([width,height])*base/(2*self._slice_reference_half)))
+
     def fit_slab_slice_camera(self):
-        """Fit exactly on the limiting viewport dimension, or preserve pixel scale."""
-        if self._slice_geometry is None:return
-        low,shape,spacing=self._slice_geometry
+        """Keep the crop anchor and reference scale independent of section rotation."""
+        if self._slice_geometry is None or self._slice_reference_half is None:return
+        _low,_shape,base=self._slice_geometry
         width,height=self.slice_window.GetSize()
         if not width or not height:return
-        fit=min(width/shape[0],height/shape[1])
+        fit=self.slice_reference_fit()
         if self._slice_zoom is not None:
             self._slice_zoom=min(max(4.,fit),self._slice_zoom)
             if self._slice_zoom<=fit*(1+1e-9):self._slice_zoom=None
         scale=fit if self._slice_zoom is None else self._slice_zoom
-        camera=self.slice_renderer.GetActiveCamera()
-        centre=low+(shape-1)*spacing/2
         if self._slice_zoom is None:self._slice_pan[:]=0
-        else:
-            half_view=np.array([width,height])*spacing/(2*scale)
-            extent=np.maximum(0.,shape*spacing/2-half_view)
-            self._slice_pan=np.clip(self._slice_pan,-extent,extent)
-        centre=centre+self._slice_pan
-        camera.SetFocalPoint(float(centre[0]),float(centre[1]),0.)
-        camera.SetPosition(float(centre[0]),float(centre[1]),1.)
+        self._slice_pan=np.clip(self._slice_pan,-self._slice_pan_limit,self._slice_pan_limit)
+        camera=self.slice_renderer.GetActiveCamera()
+        camera.SetFocalPoint(float(self._slice_pan[0]),float(self._slice_pan[1]),0.)
+        camera.SetPosition(float(self._slice_pan[0]),float(self._slice_pan[1]),1.)
         camera.SetViewUp(0.,1.,0.)
-        camera.SetParallelScale(height*spacing/(2*scale))
+        camera.SetParallelScale(height*base/(2*scale))
         self.slice_renderer.ResetCameraClippingRange()
+
+    def centre_plane_frame(self):
+        """Project the XYZ crop centre onto the shared depth plane."""
+        bounds=np.asarray(self.crop_world_bounds(self.state.crop_bounds)).reshape(3,2)
+        if self._detail_frozen is not None:
+            planes=self._detail_frozen
+            _centre,right,up=slab_frame(planes)
+        else:
+            planes=self.depth_slab_planes(report_depth=False)
+            camera=self.renderer.GetActiveCamera()
+            up=np.linalg.solve(self.sample_pose_matrix()[:3,:3],camera.GetViewUp())
+            right=np.cross(planes[-2,:3],up);right/=np.linalg.norm(right)
+            up=np.cross(right,planes[-2,:3])
+        normal=planes[-2,:3]
+        depth=(planes[-1,3]-planes[-2,3])/2
+        centre=bounds.mean(axis=1)
+        centre=centre+normal*(depth-normal@centre)
+        return centre,right,up,bounds
 
     def zoom_slab_slice(self,_obj,event):
         if self._slice_geometry is None or not self.slice_actor.GetVisibility():return
-        _low,shape,_spacing=self._slice_geometry
-        width,height=self.slice_window.GetSize()
-        fit=min(width/shape[0],height/shape[1])
+        fit=self.slice_reference_fit()
         current=fit if self._slice_zoom is None else self._slice_zoom
         steps=min(10.,max(0.,self.slice_style.GetMouseWheelMotionFactor()))
         factor=1.2**steps
@@ -196,17 +208,22 @@ class SlabSlice:
 
     def slice_plan(self):
         from .auto_detail import region_vertices
-        planes=self._detail_frozen if self._detail_frozen is not None else self.detail_view_planes()
-        centre,right,up=slab_frame(planes)
-        normal=planes[-2,:3];mid=np.r_[normal,-normal@centre]
-        bounds=np.asarray(self.crop_world_bounds(self.state.crop_bounds)).reshape(3,2)
-        points=region_vertices(np.vstack([planes[:4],mid,-mid]),bounds)
+        centre,right,up,bounds=self.centre_plane_frame()
+        normal=np.cross(up,right);mid=np.r_[normal,-normal@centre]
+        points=region_vertices(np.array([mid,-mid]),bounds)
         base=float(min(self.render_source.spacing))
         if not len(points):return None
         projected=(points-centre) @ np.array([right,up]).T
         low=projected.min(axis=0);high=projected.max(axis=0)
         if np.any(high-low<base*1e-6):return None
         native_shape=np.maximum(2,np.ceil((high-low)/base).astype(int)+1)
+        frame_key=(id(self.render_source),tuple(map(tuple,self.state.crop_bounds)))
+        if frame_key!=self._slice_frame_key:
+            if self._slice_frame_key is not None and frame_key[0]!=self._slice_frame_key[0]:
+                self._slice_zoom=None;self._slice_pan[:]=0
+            self._slice_frame_key=frame_key
+            self._slice_reference_half=np.maximum(np.maximum(abs(low),abs(high))+base/2,base)
+            self._slice_pan_limit=float(np.linalg.norm(np.ptp(bounds,axis=1)/2))
         self._slice_geometry=(low,native_shape,base)
         self.fit_slab_slice_camera()
         camera=self.slice_renderer.GetActiveCamera()
@@ -225,7 +242,7 @@ class SlabSlice:
         shape=np.maximum(2,np.ceil(visible_high/spacing).astype(int)-start+1)
         plan=dict(centre=centre,right=right,up=up,bounds=bounds,low=start*spacing,spacing=spacing,
                   shape=tuple(map(int,shape)),level=level,context=self.state.sample_context)
-        key=(id(self.render_source),self.state.sample_context,tuple(np.round(planes.ravel(),10)),
+        key=(id(self.render_source),self.state.sample_context,tuple(np.round(np.r_[centre,right,up],10)),
              tuple(start),tuple(shape),spacing,level,tuple(bounds.ravel()),float(self.state.volume_preview_mib))
         return key,plan
 
@@ -322,66 +339,20 @@ class SlabSlice:
         self.slice_renderer.ResetCameraClippingRange()
 
     def _refresh_loaded_slice(self,*_):
+        """Use the same geometry/framing for synchronous resident-only previews."""
         if not self.state.has_volume or self.state.volume_loading:
             self.slice_actor.VisibilityOff();self._slice_key=None
-            self.slice_reslice.SetInputData(None)
-            self._slice_values=None
-            self._slice_geometry=None
-            self._slice_zoom=None
+            self._slice_values=None;self._slice_geometry=None
+            self._slice_frame_key=None;self._slice_reference_half=None
+            self._slice_zoom=None;self._slice_pan[:]=0
             return True
-        planes=self._detail_frozen if self._detail_frozen is not None else self.detail_view_planes()
-        key=(id(self.volume),tuple(np.asarray(self.spacing).ravel()),tuple(self.origin),
-             tuple(planes.ravel()),tuple(map(tuple,self.state.crop_bounds)),self.colors.GetMTime())
-        if key==self._slice_key:
-            self.fit_slab_slice_camera()
-            return False
-        centre,right,up=slab_frame(planes)
-        from .auto_detail import region_vertices
-        normal=planes[-2,:3]
-        mid=np.r_[normal,-normal@centre]
-        bounds=np.asarray(self.crop_world_bounds(self.state.crop_bounds)).reshape(3,2).copy()
-        voxel_spacing=np.broadcast_to(self.spacing,3)
-        bounds[:,0]=np.maximum(bounds[:,0],self.origin-voxel_spacing/2)
-        bounds[:,1]=np.minimum(bounds[:,1],self.origin+(np.array(self.volume.shape[::-1])-.5)*voxel_spacing)
-        points=(region_vertices(np.vstack([planes[:4],mid,-mid]),bounds)
-                if np.all(bounds[:,0]<bounds[:,1]) else np.empty((0,3)))
-        if not len(points):
-            self._slice_key=key
-            self.slice_actor.VisibilityOff()
+        result=self.slice_plan()
+        if result is None:
+            self.slice_actor.VisibilityOff();self._slice_key=None
             return True
-        projected=(points-centre) @ np.array([right,up]).T
-        low=projected.min(axis=0);high=projected.max(axis=0)
-        span=np.maximum(high-low,1e-9)
-        spacing=max(float(np.min(self.spacing)),float(max(span)/768))
-        shape=np.maximum(2,np.ceil(span/spacing).astype(int)+1)
-        matrix=vtk.vtkMatrix4x4()
-        for i,vector in enumerate((right,up,np.cross(right,up),centre)):
-            for j in range(3):matrix.SetElement(j,i,float(vector[j]))
-        # Keep the full loaded array: display trimming may exclude genuine low intensities.
-        image=vtk.vtkImageData()
-        image.SetDimensions(*self.volume.shape[::-1])
-        image.SetSpacing(*np.broadcast_to(self.spacing,3));image.SetOrigin(*self.origin)
-        self._slice_values=np.ascontiguousarray(self.volume)
-        image.GetPointData().SetScalars(numpy_to_vtk(self._slice_values.ravel(),deep=False))
-        self.slice_reslice.SetInputData(image)
-        self.slice_reslice.SetResliceAxes(matrix)
-        self.slice_reslice.SetOutputOrigin(*low,0)
-        self.slice_reslice.SetOutputSpacing(spacing,spacing,1)
-        self.slice_reslice.SetOutputExtent(0,int(shape[0])-1,0,int(shape[1])-1,0,0)
-        self.slice_reslice.Update()
-        # Mask the oblique polygon to the manual crop as well as loaded coverage.
-        output=self.slice_reslice.GetOutput()
-        from vtk.util.numpy_support import vtk_to_numpy
-        rgba=vtk_to_numpy(output.GetPointData().GetScalars()).reshape(int(shape[1]),int(shape[0]),4)
-        x=low[0]+np.arange(shape[0])*spacing;y=low[1]+np.arange(shape[1])*spacing
-        bounds=np.asarray(self.crop_world_bounds(self.state.crop_bounds)).reshape(3,2)
-        for i in range(3):
-            coordinate=centre[i]+right[i]*x[None,:]+up[i]*y[:,None]
-            rgba[...,3][(coordinate<bounds[i,0]) | (coordinate>bounds[i,1])]=0
-        output.Modified()
-        self.slice_actor.GetMapper().SetInputConnection(self.slice_reslice.GetOutputPort())
-        self.slice_actor.VisibilityOn()
-        self._slice_geometry=(low,shape,spacing)
-        self.fit_slab_slice_camera()
-        self._slice_key=key
+        key,plan=result
+        key=(key,id(self.volume),tuple(np.broadcast_to(self.spacing,3)),tuple(self.origin))
+        if self._slice_key==(key,self.colors.GetMTime()):return False
+        preview,values=resident_plane(self.volume,self.spacing,self.origin,plan)
+        self.show_plane(key,preview,values)
         return True

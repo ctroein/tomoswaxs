@@ -264,8 +264,12 @@ normalised during restoration.
 Browser-local depth-centre drafts reject stale acknowledgements. Crop reset batches all three client drafts and
 suppresses range callbacks through Vue's next tick before submitting one crop.
 
-`slab_slice.py` derives its plane from the viewing slab's six image-frame half-spaces,
-including frozen regions. Its independent asynchronous reader chooses the coarsest
+`slab_slice.py` shares the depth plane and orientation with the viewing slab,
+including frozen regions. `centre_plane_frame()` projects the manual crop centre
+onto that plane and derives the in-plane basis from camera orientation (or the
+saved frozen basis). The extent is the complete crop/plane intersection; 3D
+frustum sides, camera pan/zoom, resident-array trimming and auto-detail coverage
+do not determine the 2D extent. Its independent asynchronous reader chooses the coarsest
 OME-Zarr level meeting the section viewport's pixel pitch. The tab reports this
 source level. `plane_data.py` linearly interpolates 64² output tiles, reading each
 tile's small 3D enclosure through the shared decoded-chunk cache. Oversized
@@ -295,13 +299,19 @@ lifecycle. Existing layouts retain their topology; View → Tabs opens the secti
 New layouts include it alongside the volume tab. Rendering reinitialisation
 includes both VTK windows.
 
-The section camera fits the limiting viewport dimension. Zoom is stored as screen
-pixels per finest-level reference voxel, capped at 4:1 (or fit for tiny images).
-Fit follows plane/viewport size changes. A zoomed view retains its physical scale
-when source levels switch, with a fixed image-plane orientation supplied by the
-shared slab geometry. Left/middle drag pans in plane coordinates while zoomed;
-the offset is clamped to section bounds and reset at fit. Source reads cover the
-visible panned rectangle.
+The initial section camera frames the polygon about the projected crop centre,
+using symmetric half-extents. Save those physical reference extents per source
+and manual crop; do not update them during camera rotation, depth changes,
+Freeze or preview/final replacement. Default scale follows that reference and
+viewport proportions. Explicit zoom is stored as screen pixels per finest-level
+voxel, capped at 4:1 (or the reference fit for tiny images). Source levels and
+preview sampling do not change that scale. Left/middle drag pans in plane
+coordinates while zoomed; pan limits use the crop's fixed half-diagonal rather
+than the changing section rectangle. Returning to minimum zoom clears pan.
+Changing crop establishes new reference extents and preserves explicit zoom;
+changing source resets framing. Synchronous resident-only previews use the same
+`slice_plan()` and camera as asynchronous reads. Source reads cover only the
+visible part of the full section. There is no separate Fit action.
 
 Before plane-tile caching, profiling on Bamboo (2026-11-29), using an 800×600 oblique L1
 section: the first read took 3.05 s, an identical cached read 0.37 s, and a

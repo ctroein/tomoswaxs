@@ -222,11 +222,16 @@ its resolution from its own zoom and panel size. Its tab shows the source level;
 L0 is full resolution. While finer data loads, a preview of the requested plane
 appears from the volume already in memory, or from a coarse OME-Zarr level. The
 tab marks this as a preview. It shares the volume's colour mapping and interpolates
-between voxels for oblique planes. Scroll to zoom from fit-to-panel up to four
-screen pixels per finest-level voxel. Fit follows changes in panel size and section pixel count; a zoomed view
-keeps its pixel scale. Fine detail is retained during panning; newly exposed
-areas load as needed. When zoomed in, drag with the left or middle mouse button
-to pan. Zooming back out to fit recentres the section.
+between voxels for oblique planes.
+
+The section has its own framing, anchored at the projected centre of the XYZ
+crop. Its scale stays steady while the sample view rotates. The initial scale
+frames the section when a sample or a new crop is selected; resizing the panel
+adjusts that reference framing. Scroll to zoom up to four screen pixels per
+finest-level voxel. When zoomed in, drag with the left or middle mouse button to
+pan. Zooming all the way out returns to the reference scale and crop-centre
+anchor. Fine detail is retained during panning; newly exposed areas load as needed.
+
 
 **Resolution** chooses how much image detail to load. OME-Zarr images can contain
 several resolutions: level 0 is full resolution, and higher levels contain

@@ -154,15 +154,34 @@ class PlaneChecks(unittest.TestCase):
             with patch('tomoswaxs.slab_slice.read_plane',side_effect=delayed):
                 self.assertTrue(app.refresh_slab_slice())
                 self.assertTrue(app.state.slice_preview);self.assertEqual(app.state.slice_level,3)
+                camera=app.slice_renderer.GetActiveCamera();framing=(camera.GetFocalPoint(),camera.GetParallelScale())
                 self.assertEqual(app.state.slice_target_level,0)
                 self.assertTrue(app.slice_actor.GetVisibility())
                 await asyncio.to_thread(started.wait,3)
                 self.assertTrue(app.state.slice_preview)
                 release.set();await app._slice_task
             self.assertFalse(app.state.slice_preview);self.assertEqual(app.state.slice_level,0)
+            self.assertEqual((camera.GetFocalPoint(),camera.GetParallelScale()),framing)
             self.assertIs(app.loaded_volume,loaded)
         try:asyncio.run(run())
         finally:release.set()
+
+    def test_partial_3d_preview_is_replaced_from_full_plane_without_reframing(self):
+        app=self.app();app.slice_window.SetSize(640,480)
+        loaded=app.render_source.preview(1,crop=((65,95),)*3,level=0)
+        app.install_detail_volume(loaded,render=False)
+        async def run():
+            app.refresh_slab_slice()
+            preview_coverage=np.isfinite(app._slice_values).mean()
+            camera=app.slice_renderer.GetActiveCamera()
+            framing=(camera.GetFocalPoint(),camera.GetParallelScale())
+            self.assertLess(preview_coverage,.1)
+            await app._slice_task
+            self.assertGreater(np.isfinite(app._slice_values).mean(),.3)
+            self.assertEqual((camera.GetFocalPoint(),camera.GetParallelScale()),framing)
+            self.assertIs(app.loaded_volume,loaded)
+            self.assertFalse(app.state.slice_preview)
+        asyncio.run(run())
 
     def test_missing_resident_coverage_gets_coarse_disk_preview(self):
         app=self.app();app.slice_window.SetSize(640,480)
