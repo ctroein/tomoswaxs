@@ -197,13 +197,47 @@ sample settings and switching, close/reopen and modal dismissal.
 
 ## Git and releases
 
-Development is local; no GitHub remote or publishing workflow is required.
 Leave changes uncommitted for Carl to review unless a commit is requested.
-The initial packaging version is `0.1.0.dev0`; the About dialog identifies the
-software with a Version link showing `git describe --always --tags --dirty`
-in a checkout, falling back to the installed package version. `uv build` creates
-a wheel and source distribution. Include the matching lockfile or requirements export when
-distributing a reproducible environment.
+The About dialog identifies the software with a Version link showing
+`git describe --always --tags --exclude='models-*' --dirty` in a checkout,
+falling back to the installed package version. Model release tags are independent
+of application releases.
+
+From a clean checkout, with the development dependencies and `uv` available, run:
+
+```bash
+./version_bump.sh 0.1.0
+```
+
+That explicit version makes the first stable release from `0.1.0.dev0`.
+Subsequent releases can use an explicit version or one of:
+
+```bash
+./version_bump.sh patch
+./version_bump.sh minor
+./version_bump.sh major
+```
+
+`version_bump.sh` runs `tools/version_bump.py`. Bumps use the current package
+version's three release components: for example, `patch` from `0.1.0.dev0`
+chooses `0.1.1`, while the explicit `0.1.0` command finalises that development
+version. Explicit versions may include the `v` prefix and must be newer than
+the package version. The script requires a branch, a clean working tree,
+matching package/lock versions and an `origin` remote; it rejects duplicate
+local or remote release tags.
+
+The script changes `[project].version` and only the local `tomoswaxs` package
+version in `uv.lock`, preserving dependency versions and formatting. It runs
+`uv lock --check --offline` with the current Python interpreter and Python
+downloads disabled. A failed check restores both original files before staging.
+It then commits those two files as `Release vX.Y.Z`, creates the tag, and pushes
+the current branch and tag atomically to `origin`. A rejected push leaves the
+release commit and tag local for retry; neither remote ref advances alone.
+Running this script intentionally creates and pushes a release. It does not
+create a GitHub Release entry, publish to PyPI or build installers.
+
+`uv build` creates a wheel and source distribution. Include the matching lockfile
+or requirements export when distributing a reproducible environment.
 
 ## Browser preferences
 
