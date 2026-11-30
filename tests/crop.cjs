@@ -1,14 +1,16 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 module.exports=async function checkCrop(){
-  const values={render_level:'auto',volume_preview_mib:64,crop_units:'voxel',crop_origin_um:[-50,-100,-150],crop_spacing_um:[.5,1,2]};
+  const values={detail_position:0,render_level:'auto',volume_preview_mib:64,crop_units:'voxel',crop_origin_um:[-50,-100,-150],crop_spacing_um:[.5,1,2]};
   for(const axis of 'xyz'){values[`crop_max_${axis}`]=160;values[`crop_draft_${axis}`]={min:0,max:160};}
   const calls=[],copied=[],events=[];
-  const listeners=[];
-  const state={addListener:fn=>listeners.push(fn),get:key=>values[key],set:(key,val)=>{values[key]=val;}};
-  const window={trame:{state},nimUpdates:{submit:(...args)=>calls.push(args)},dispatchEvent:event=>events.push(event.type)};
+  const listeners=[];let simulateRangeEvents=false;
+  const state={addListener:fn=>listeners.push(fn),get:key=>values[key],set:(key,val)=>{values[key]=val;},async update(patch){
+    for(const [key,value] of Object.entries(patch)){values[key]=value;if(simulateRangeEvents && key.startsWith('crop_draft_'))window.nimCrop.change(key.at(-1),value,true);}
+  }};
+  const window={Vue:{nextTick:async()=>{}},trame:{state},nimUpdates:{submit:(...args)=>calls.push(args)},dispatchEvent:event=>events.push(event.type)};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/tomoswaxs/assets/crop.js'),'utf8'),{
-    window,Event:class {constructor(type){this.type=type;}},navigator:{clipboard:{writeText:async text=>copied.push(text)}},
+    window,setTimeout,clearTimeout,performance,document:{addEventListener(){},hidden:false},Event:class {constructor(type){this.type=type;}},navigator:{clipboard:{writeText:async text=>copied.push(text)}},
   });
   assert.deepEqual(events,['nim-crop-ready']);
   window.nimCrop.edit('x','min','40');
@@ -22,11 +24,13 @@ module.exports=async function checkCrop(){
   await window.nimCrop.copy();assert.equal(copied[0],'[0:160, 10:120, 40:160]');
   window.nimCrop.change('z',{min:160,max:160},true);
   assert.equal(JSON.stringify(calls.at(-1)[1].crop[2]),'[159,160]');
-  window.nimCrop.reset();
+  const beforeReset=calls.length;simulateRangeEvents=true;
+  await window.nimCrop.reset();simulateRangeEvents=false;
+  assert.equal(calls.length,beforeReset+1,'Reset emits one complete crop despite range update callbacks');
   assert.equal(JSON.stringify(calls.at(-1)[1].crop),'[[0,160],[0,160],[0,160]]');
   assert.equal(calls.at(-1)[1].level,'auto');
   values.crop_bounds=[[20,100],[30,110],[40,120]];
-  listeners[0]({type:'ready'});
+  listeners[0]({type:'ready'});await new Promise(setImmediate);
   assert.equal(values.crop_draft_x.min,20,'Reload reconstructs local drafts from the committed crop');
   window.nimCrop.edit('x','min','50');
   listeners[0]({type:'dirty-state',keys:['crop_bounds']});
@@ -43,6 +47,26 @@ module.exports=async function checkCrop(){
   assert.equal(calls.at(-1)[0],'detail');
   assert.equal(calls.at(-1)[1].enabled,true);
   assert.equal(calls.at(-1)[1].depth,35,'Use the input event value before reactive model synchronization');
+  window.nimCrop.position(25,true);assert.equal(calls.at(-1)[1].position,25);
+  values.detail_position=10;listeners[0]({type:'dirty-state',keys:['detail_position']});
+  assert.equal(values.detail_position_draft,25,'Old acknowledgements cannot move the depth draft backwards');
+  values.detail_position=25;listeners[0]({type:'dirty-state',keys:['detail_position']});
+  values.detail_position=30;listeners[0]({type:'dirty-state',keys:['detail_position']});
+  assert.equal(values.detail_position_draft,30,'Settled drafts follow restored canonical positions');
+  window.nimCrop.resetPosition();assert.equal(calls.at(-1)[1].position,0);
   window.nimCrop.freeze();assert.equal(calls.at(-1)[1].freeze,true);
+  window.nimCrop.detail(true,false);
+  assert.equal(calls.at(-1)[1].enabled,false);
+  window.nimCrop.position(15,true);
+  assert.equal(calls.at(-1)[1].enabled,false,'Depth edits remain available with automatic detail off');
+  assert.equal(calls.at(-1)[1].position,15);
+  values.volume_preview_mib=64;
+  window.nimCrop.level('detail');
+  assert.equal(calls.at(-1)[0],'volume');
+  assert.equal(calls.at(-1)[1].detail_enabled,true);
+  assert.equal(calls.at(-1)[1].level,'auto');
+  window.nimCrop.level('1');
+  assert.equal(calls.at(-1)[1].detail_enabled,false);
+  assert.equal(calls.at(-1)[1].level,'1');
 };
 if(require.main===module)module.exports().catch(error=>{console.error(error);process.exitCode=1;});

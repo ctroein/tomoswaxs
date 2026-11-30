@@ -50,10 +50,14 @@ def validate_view(view):
             raise ValueError('Invalid saved volume level.')
         detail=volume.get('auto_detail')
         if detail is not None:
-            if (not isinstance(detail,dict) or set(detail)!={'enabled','depth','frozen_planes'} or
+            if (not isinstance(detail,dict) or not {'enabled','depth','frozen_planes'}<=set(detail) or set(detail)-{'enabled','depth','position','position_reference','frozen_planes'} or
                     type(detail['enabled']) is not bool or type(detail['depth']) not in (int,float) or
                     not math.isfinite(detail['depth']) or not 0<=detail['depth']<=100):
                 raise ValueError('Invalid saved auto-detail settings.')
+            if detail.get('position_reference','crop')!='crop':raise ValueError('Invalid saved depth reference.')
+            position=detail.get('position',0.)
+            if type(position) not in (int,float) or not math.isfinite(position) or not -100<=position<=100:
+                raise ValueError('Invalid saved depth centre.')
             planes=detail['frozen_planes']
             if planes is not None and (not isinstance(planes,list) or len(planes)!=6 or
                     any(not isinstance(p,list) or len(p)!=4 or

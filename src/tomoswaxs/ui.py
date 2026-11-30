@@ -33,10 +33,10 @@ class ApplicationUI:
                 html.Span('{{ item.name }}')
 
     def beamline_menu(self):
-        html.Button('Beamline',id='beamline-menu',classes='project-menu-trigger',disabled=('volume_loading',),raw_attrs=['aria-label="Beamline"','aria-haspopup="menu"'])
+        html.Button('Scene',id='beamline-menu',classes='project-menu-trigger',disabled=('volume_loading',),raw_attrs=['aria-label="Scene"','aria-haspopup="menu"'])
         ensure_volume="workspace_tabs.includes('volume') || window.nimWorkspace.open('volume');"
         with quasar.QMenu(target='#beamline-menu',classes='project-menu',auto_close=True):
-            for level,label in [('sample','Sample'),('area','Sample area'),('station','Whole beamline')]:
+            for level,label in [('sample','Sample'),('area','Sample surroundings'),('station','Endstation')]:
                 with html.Button(click=ensure_volume+f"window.nimCoordinates.pause(); window.trame.trigger('nim_beamline_level',['{level}'])",
                                  disabled=("volume_loading || (beamline_model_loading && '"+level+"' !== 'sample')",),raw_attrs=['role="menuitemradio"',f':aria-checked="beamline_level === \'{level}\'"']):
                     html.Span('✓',classes='tab-menu-check',raw_attrs=[f':style="{{visibility: beamline_level === \'{level}\' ? \'visible\' : \'hidden\'}}"','aria-hidden="true"'])
@@ -89,7 +89,7 @@ class ApplicationUI:
                             html.Button('View',id='view-menu',classes='project-menu-trigger',raw_attrs=['aria-haspopup="menu"','aria-label="View"'])
                             with quasar.QMenu(target='#view-menu',auto_close=True,classes='project-menu'):
                                 html.Span('Tabs',classes='settings-help')
-                                for panel,label in [('volume','µCT volume'),('iq','SAXS 1D'),('cake','SAXS cake'),('crop','Crop and resolution'),('saxs','SAXS measurements')]:
+                                for panel,label in [('volume','µCT volume'),('iq','SAXS 1D'),('cake','SAXS cake'),('slice','Centre plane'),('crop','Crop and resolution'),('saxs','SAXS measurements')]:
                                     with html.Button(click=f"window.nimWorkspace.toggle('{panel}')",raw_attrs=['role="menuitemcheckbox"',f':aria-checked="workspace_tabs.includes(\'{panel}\')"']):
                                         html.Span('✓',classes='tab-menu-check',raw_attrs=[f':style="{{visibility: workspace_tabs.includes(\'{panel}\') ? \'visible\' : \'hidden\'}}"','aria-hidden="true"'])
                                         html.Span(label)

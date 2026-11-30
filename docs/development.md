@@ -236,6 +236,88 @@ coordinates to world coordinates so Freeze remains attached to the sample.
 The Depth slider scales thickness logarithmically relative to view height; its
 last position covers the manual crop's full depth. Perspective and orthographic
 cameras share the same planning path, including voxel spacing and sample pose.
+Depth centre maps linearly between the minimum and maximum projected depths
+of the manual crop corners. The slab centre at 0% is their midpoint. Thickness
+is independent of that position. Persist `position_reference: "crop"` alongside
+`position`; legacy focal-relative positions are converted after camera restore.
+Frozen image-frame planes retain their physical placement.
+At Full depth, `slab_clip_planes()` bounds volume clipping and automatic loading
+by the crop's complete projected depth. The section pose still follows Depth
+position. Browser-local `slice_visible` tracks actual Dockview/child-window
+visibility; position controls disable at Full when the section is hidden.
+Slab clipping is independent of automatic loading: `refresh_slab()` updates the
+planes at fixed levels too, while `detail_refresh()` only plans region reads when
+Auto detail is enabled. Changing depth in fixed-level mode retains the resident
+array. Leaving Auto detail stops its scheduler and restores whole-crop loading
+without resetting depth, position or Freeze. The optional `volume.auto_detail`
+record also stores non-default slab settings when `enabled` is false, preserving
+existing project-file compatibility.
+The OME-Zarr chooser combines Auto, Auto detail and explicit levels. The client
+maps its `detail` option to `level: "auto", detail_enabled: true` in one volume
+request; persisted level values remain `auto` or integers. The server stops old
+detail work when switching policies and retains depth/Freeze. UI labels are
+Depth centre and Centre plane; internal `detail_position` and `slice` identifiers
+remain stable. The eye button toggles the existing panel ID and opens it beside
+the main volume, retaining access to the controls. Stored Dockview titles are
+normalised during restoration.
+
+Browser-local depth-centre drafts reject stale acknowledgements. Crop reset batches all three client drafts and
+suppresses range callbacks through Vue's next tick before submitting one crop.
+
+`slab_slice.py` derives its plane from the viewing slab's six image-frame half-spaces,
+including frozen regions. Its independent asynchronous reader chooses the coarsest
+OME-Zarr level meeting the section viewport's pixel pitch. The tab reports this
+source level. `plane_data.py` linearly interpolates 64² output tiles, reading each
+tile's small 3D enclosure through the shared decoded-chunk cache. Oversized
+enclosures subdivide recursively; oblique planes never require their entire
+bounding volume in RAM. Dask task graphs are materialized once per section and
+culled per missing block, avoiding repeated whole-graph optimization per tile.
+The visible rectangle is assembled from 64² tiles on a stable plane-space grid;
+edge tiles extend beyond the viewport for reuse. Output is bounded to 2048² pixels.
+Background, missing intensities and points outside manual Crop are transparent.
+
+Section reads use a separate latest-request worker and cancellation event, with
+source/context/geometry checks before installation. A bounded VTK reslice of the
+resident 3D array previews the requested plane immediately; if it has no coverage,
+the worker first reads a coarse stored level. The tab distinguishes preview and
+final source levels. Fine reads wait 80 ms for pan/zoom input to settle. Colour
+changes remap cached scalar values. A separate 32 MiB LRU cache retains float32
+plane tiles, including valid NaNs, keyed by source, sample context, plane pose,
+crop, level and sampling pitch. Panning reuses overlapping tiles immediately;
+only missing tiles receive previews and are resampled. Completed tiles survive
+cancellation; cache epochs prevent late source-change results from repopulating
+the cache. The decoded-chunk cache reuses a four-thread executor across reads,
+with bounded submissions per request and cleanup on reset/server exit.
+Section reads preserve the 3D voxel array.
+Main render events coalesce section requests outside the main
+render callback. A separate VTK remote view shares Dockview's detach/return
+lifecycle. Existing layouts retain their topology; View → Tabs opens the section.
+New layouts include it alongside the volume tab. Rendering reinitialisation
+includes both VTK windows.
+
+The section camera fits the limiting viewport dimension. Zoom is stored as screen
+pixels per finest-level reference voxel, capped at 4:1 (or fit for tiny images).
+Fit follows plane/viewport size changes. A zoomed view retains its physical scale
+when source levels switch, with a fixed image-plane orientation supplied by the
+shared slab geometry. Left/middle drag pans in plane coordinates while zoomed;
+the offset is clamped to section bounds and reset at fit. Source reads cover the
+visible panned rectangle.
+
+Before plane-tile caching, profiling on Bamboo (2026-11-29), using an 800×600 oblique L1
+section: the first read took 3.05 s, an identical cached read 0.37 s, and a
+0.0004 mm pan 1.29 s. The first read retained 253 MiB of decoded chunks for a
+1.83 MiB float32 image. At the 256 MiB cache cap, the tiny pan caused eviction
+and repeated reads. A separate 512 MiB-cache run retained 275 MiB after the pan
+and took 0.58 s; these timings include different filesystem-cache conditions.
+The warm read spent most time resampling, and missed tiles each created their
+own short-lived thread pool. Baseline profiles are under
+`../data/inspection/plane-cost-2026-11-29/`.
+With plane tiles and persistent workers, an isolated follow-up read took 1.54 s
+initially, 6 ms for the same section, 4 ms for a one-pixel pan, and 0.15 s after
+exposing a 128-pixel strip. Cached reads accessed no 3D chunks. The 2D cache
+occupied 2.19 MiB initially and 2.50 MiB after the strip. Initial-read comparisons
+are affected by filesystem-cache state. Final profiles are under
+`../data/inspection/plane-tiles-2026-11-29/results-final.json`.
 
 Automatic requests share `volume_viewing.py`'s cancellable worker. Coverage tests
 use the actual visible region; fetched boxes have 12% extra coverage on each
@@ -307,12 +389,41 @@ margins when available; view-dependent Auto-detail arrays do not replace that
 cache. Neither beam position nor length sets the zoom. Beam length is 60% of
 the former `max(4.5, diagonal * 1.25)` rule.
 
-`camera.py` owns laboratory-Y camera orbiting, heading synchronization after
-mouse interaction, and the visible crop centre. Cropping translates both camera
-position and focal point to that centre, preserving direction and distance.
-Default camera fits those visible sample bounds around the crop centre. Saved-view recall preserves
-the saved camera, including its pan, until a crop/pose change or explicit camera
-orbit. Keep camera geometry separate from the CT–SAXS registration transform.
+`camera.py` derives the sample orbit pivot from the volume centroid of the
+manual XYZ crop intersected with the two depth-slab half-spaces. The camera
+frustum does not participate. `depth_slab_planes()` computes depth geometry
+independently of camera translation; `detail_view_planes()` adds frustum sides
+for clipping and data-loading coverage. Frozen regions use their saved depth
+planes only when calculating the pivot. Full depth gives the crop centre; an
+empty intersection also gives the crop centre. Removing the crop at Full depth
+therefore gives the full volume centre. `region_centre()` integrates tetrahedra
+of the convex intersection so the centre varies continuously when a slab crosses
+box corners, rather than changing with the number of intersection vertices.
+
+The pivot is calculated on demand from current geometry. There is no pivot
+cache, last-valid fallback, gesture-start retarget, or pivot lock. New camera
+records omit `orbit_pivot`; existing records containing it remain readable and
+the obsolete field is ignored. Crop/depth/Freeze changes preserve camera framing.
+Saved-view recall restores camera and region settings, from which the pivot is
+derived again. Equipment presets use the centre of the currently displayed
+model bounds; Default camera uses the sample scope.
+
+Orbiting rotates camera position, focal point and view-up together. A live slab
+changes orientation during a turn and its centroid can move. Translate position
+and focal point equally by the change in the derived centroid, preserving the
+camera-space offset from that centre. Thus a sequence of separate small angle
+edits composes like one large edit, and full turns return to the starting pose
+for cropped, thin and frozen selections. Camera angle deltas use the exact
+geometric heading, never rounded UI state. Zoom, projection and camera distance
+remain unchanged by rotation. Panning remains an explicit framing change.
+
+Mouse rotation/roll and toolbar yaw share this transform. The TrackballCamera
+MouseMove observer handles rotation and delegates pan/dolly to VTK. Equipment
+views keep lab Y upright, limit elevation to ±89° and disable roll; sample mode
+retains free orbit and Ctrl-roll. Camera geometry remains separate from CT–SAXS
+registration. Camera tests cover repeated finished edits and playback through
+full turns, direct-versus-intermediate angle equivalence, frustum independence,
+empty frozen intersections, restore compatibility, and native modifier controls.
 
 ## Dependency-update trials
 
@@ -623,8 +734,8 @@ reload and sample changes restore drafts from canonical bounds. The rendering
 worker coalesces requests, cancels old chunk reads and checks generation/source/
 sample context before installing an array. Crop handles use the same controller
 on release; intermediate handle movement clips the loaded volume. Rendering
-resolution changes preserve the camera. Crop changes move its orbit centre to
-the visible crop. Both preserve sample pose, colour mapping and measured scattering.
+resolution changes preserve the camera. Crop changes update the independent orbit
+pivot from the crop/slab intersection while leaving camera framing unchanged. Both preserve sample pose, colour mapping and measured scattering.
 
 Projects save `view.volume = {crop: [[x0,x1],[y0,y1],[z0,z1]], level: "auto" | int}`.
 Standalone viewing remains read-only. Layout snapshots carry `nimControlsVersion`
@@ -789,7 +900,7 @@ recovery method for the failed process. No rendering-code change was made.
 Diagnostic state and independent-process captures are under
 `data/inspection/missing-sample-2026-11-27/`.
 
-### Manual rendering recovery
+### Rendering recovery
 
 **View → Reinitialise rendering** calls `reinitialise_graphics()` on the rendering
 thread. It releases the window's GPU resources, including framebuffer objects,
@@ -799,7 +910,12 @@ cache during resource release. CPU image/mesh objects, the camera and viewing
 state remain in place. The action is guarded while loading a sample or while
 another reset is running. Python exceptions and observed VTK errors are shown
 in the interface. It operates on the existing OpenGL context; recovery from a
-destroyed context is not established. Automatic resume detection is not included.
+destroyed context is not established. Each main GUI connection, including a
+browser reload, schedules the same recovery after any sample load finishes.
+Trame's synchronous lifecycle dispatcher needs an explicit asyncio task here.
+Never-rendered windows are skipped: no resources have been uploaded, and the
+unused EGL centre-plane viewer can crash if rebuilt before its first render.
+Automatic resume detection is not included.
 
 `tests/test_rendering_recovery.py` checks repeated native resource rebuilding,
 rendered volume pixels, retained CPU objects/camera/settings, visible failure
@@ -831,27 +947,20 @@ not reached. The test runner now launches Python tests from the source directory
 so tests can import repository tools; its detached-panel count is corrected to
 four main-window tabs while one of five panels is in a separate window.
 
-### Iterative transparent-margin refinement
+### Single-pass transparent-margin refinement
 
-`volume_bounds.refine_preview` rescans each newly loaded array, maps the retained
-cell edges to full-resolution coordinates, and selects the finest fitting stored
-level. Each successful read strictly improves voxel spacing; the loop stops when
-no finer level fits or no visible content remains. Subsampled arrays can also
-advance to the full spacing of the same source level. Cancellation is checked
-between reads and during boundary-plane scans. The original manual crop and
-requested level remain unchanged. `refinement_crop` tracks the last actual read;
-`refinement_spacing` retains the initial coarse spacing so Auto detail's coverage
-reuse remains conservative outside the final read.
+`volume_bounds.refine_preview` scans the initial array, maps retained cell edges
+to full-resolution coordinates and performs at most one finer read within the
+budget. It also allows subsampled single-level data to reach native spacing
+when the retained region fits. The manual crop and requested level remain
+unchanged. `refinement_crop` tracks the actual finer read; `refinement_spacing`
+retains the initial coarse spacing for conservative Auto detail coverage checks.
+The UI reports the rendered array only. Rendering and sample-management panels
+show loading progress without a manual cancel-loading button; stale requests
+and sample changes still cancel work internally.
 
-`Volume.refinement_history` records `(level, stride)` for the initial array and
-each finer read. `refinement_stop` records `finest`, `limit` or `empty`. The panel
-reports completed passes, and its tooltip gives the sequence and stopping reason.
-Tests cover a consistent averaged pyramid where L2 → L1 → L0 needs two passes,
-a budget-limited stop, translated anisotropic levels, stride recovery,
-cancellation on the second scan, colour-mapping restoration and VTK summaries.
-Bamboo at 256 MiB retained L2 after L3: a further check found that finer data still
-exceeded the limit. The inspected array was 368×446×348, with one final transparent
-plane omitted from the VTK input. Diagnostics: `data/inspection/iterative-refinement-2026-11-28/`.
+Tests cover the one-pass limit, translated anisotropic levels, stride recovery,
+cancellation, colour-mapping restoration and the actual VTK array summary.
 
 Saved array limits are applied after the client crop controller becomes ready
 (`nim-crop-ready`), including a reload of a CLI-preloaded array when necessary.

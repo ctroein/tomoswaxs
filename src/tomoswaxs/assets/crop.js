@@ -1,14 +1,36 @@
 /* Crop drafts stay local; complete requests share the bounded update queue. */
 (() => {
   const state=window.trame.state;
+  let batching=0,positionDirty=false;
+  const draftPosition=()=>Number(state.get('detail_position_draft') ?? state.get('detail_position') ?? 0);
+  async function setDrafts(crop) {
+    batching++;
+    try {
+      await state.update(Object.fromEntries([...'xyz'].map((axis,i)=>[`crop_draft_${axis}`,{min:crop[i][0],max:crop[i][1]}])));
+      await window.Vue.nextTick();
+    } finally {batching--;}
+  }
   function syncDrafts() {
     const crop=state.get('crop_bounds');
     if(!Array.isArray(crop) || crop.length!==3)return;
-    for(const [i,axis] of [...'xyz'].entries()) state.set(`crop_draft_${axis}`,{min:crop[i][0],max:crop[i][1]});
+    return setDrafts(crop);
   }
   state.addListener(({type,keys=[]})=>{
+    if(type==='ready' || type==='refresh' || keys.includes('sample_context')) {
+      positionDirty=false;
+      state.set('detail_position_draft',Number(state.get('detail_position')) || 0);
+    }
+    if(type==='dirty-state') {
+      if(keys.includes('detail_position')) {
+        const canonical=Number(state.get('detail_position'));
+        if(!positionDirty || Math.abs(canonical-draftPosition())<.001) {
+          positionDirty=false;state.set('detail_position_draft',canonical);
+        }
+      }
+    }
     if(type==='ready' || type==='refresh' || (type==='dirty-state' && keys.some(key=>key==='crop_revision' || key==='sample_context'))) syncDrafts();
   });
+  state.set('detail_position_draft',Number(state.get('detail_position')) || 0);
   syncDrafts();
   function selection() {
     const crop='xyz'.split('').map(axis=>{
@@ -18,9 +40,10 @@
     if(crop.some(([a,b],i)=> !Number.isInteger(a) || !Number.isInteger(b) || a<0 || a>=b || b>state.get(`crop_max_${'xyz'[i]}`))) {state.set('crop_notice','Enter whole voxel indices with start smaller than end, within the sample.');return null;}
     const limit=Number(state.get('volume_preview_mib'));
     if(!Number.isFinite(limit) || limit<1) {state.set('crop_notice','Enter a voxel array size limit of at least 1 MiB.');return null;}
-    return {crop,level:state.get('render_level'),limit};
+    return {crop,level:state.get('render_level'),limit,detail_enabled:!!state.get('detail_enabled')};
   }
   function submit(finished=false) {
+    if(batching)return;
     const spec=selection();
     if(spec) {state.set('crop_notice','');window.nimUpdates.submit('volume',spec,finished);}
   }
@@ -31,13 +54,23 @@
     return Number(value.toPrecision(12));
   }
   window.nimCrop={submit,display,
+    level(value) {
+      state.set('detail_enabled',value==='detail');
+      state.set('render_level',value==='detail' ? 'auto' : value);
+      submit(true);
+    },
     detail(finished=false,enabled=null,depth=null) {
       if(enabled!==null)state.set('detail_enabled',!!enabled);
       if(depth!==null)state.set('detail_depth',Number(depth));
-      window.nimUpdates.submit('detail',{enabled:!!state.get('detail_enabled'),depth:Number(state.get('detail_depth'))},finished);
+      window.nimUpdates.submit('detail',{enabled:!!state.get('detail_enabled'),depth:Number(state.get('detail_depth')),position:draftPosition()},finished);
     },
+    position(value,finished=false) {
+      positionDirty=true;
+      state.set('detail_position_draft',Number(value));this.detail(finished);
+    },
+    resetPosition() {this.position(0,true);},
     freeze() {
-      window.nimUpdates.submit('detail',{enabled:!!state.get('detail_enabled'),depth:Number(state.get('detail_depth')),
+      window.nimUpdates.submit('detail',{enabled:!!state.get('detail_enabled'),depth:Number(state.get('detail_depth')),position:draftPosition(),
         freeze:!state.get('detail_frozen')},true);
     },
     input(axis,side,event) {
@@ -61,7 +94,7 @@
       submit();
     },
     change(axis,value,finished=false) {
-      if(!['x','y','z'].includes(axis))return;
+      if(batching || !['x','y','z'].includes(axis))return;
       // A range slider can collapse its handles; keep at least one voxel.
       const max=state.get(`crop_max_${axis}`);
       let lo=Math.min(max-1,Math.max(0,Math.round(value.min)));
@@ -69,8 +102,8 @@
       state.set(`crop_draft_${axis}`,{min:lo,max:hi});
       submit(finished);
     },
-    reset() {
-      for(const axis of 'xyz') state.set(`crop_draft_${axis}`,{min:0,max:state.get(`crop_max_${axis}`)});
+    async reset() {
+      await setDrafts([...'xyz'].map(axis=>[0,state.get(`crop_max_${axis}`)]));
       submit(true);
     },
     async copy() {

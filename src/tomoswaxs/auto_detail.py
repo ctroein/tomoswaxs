@@ -8,6 +8,7 @@ import numpy as np
 import vtk
 
 from .volume_cache import DecodedChunkCache
+from .slab_slice import SlabSlice
 
 
 def box_planes(bounds):
@@ -31,6 +32,34 @@ def region_vertices(planes,bounds):
     return points[np.all(points @ constraints[:,:3].T+constraints[:,3]>=-tolerance,axis=1)]
 
 
+def region_centre(planes,bounds):
+    """Volume centroid of a convex clipped box; None for an empty selection."""
+    points=region_vertices(planes,bounds)
+    if not len(points):return None
+    points=np.unique(np.round(points,12),axis=0)
+    reference=points.mean(axis=0)
+    tolerance=1e-8*max(1.,np.max(np.abs(bounds)))
+    faces=set();tetrahedra=[]
+    for plane in np.vstack([planes,box_planes(bounds)]):
+        normal=plane[:3]/np.linalg.norm(plane[:3])
+        indices=tuple(np.flatnonzero(np.abs(points@plane[:3]+plane[3])<=tolerance*np.linalg.norm(plane[:3])))
+        if len(indices)<3 or indices in faces:continue
+        faces.add(indices)
+        face=points[list(indices)]
+        centre=face.mean(axis=0)
+        axis=np.eye(3)[np.argmin(np.abs(normal))]
+        right=np.cross(normal,axis);right/=np.linalg.norm(right)
+        up=np.cross(normal,right)
+        order=np.argsort(np.arctan2((face-centre)@up,(face-centre)@right))
+        face=face[order]-reference
+        for i in range(1,len(face)-1):tetrahedra.append([face[0],face[i],face[i+1]])
+    if not tetrahedra:return reference
+    tetrahedra=np.asarray(tetrahedra)
+    weights=np.abs(np.linalg.det(tetrahedra))
+    if not weights.sum():return reference
+    return reference+np.average(tetrahedra.sum(axis=1)/4,axis=0,weights=weights)
+
+
 def enclosing_crop(points,source,manual):
     if not len(points):return None
     # Include boundary cells and an interpolation margin.
@@ -46,76 +75,110 @@ def contains(outer,inner):
     return all(a<=c and b>=d for (a,b),(c,d) in zip(outer,inner))
 
 
-class AutoDetail:
+class AutoDetail(SlabSlice):
     def init_auto_detail(self):
         self._detail_timer=None
+        self._detail_legacy_position=None
         self._detail_overview=None
         self._detail_planes=None
         self._detail_frozen=None
         self._detail_key=None
+        self._slab_key=None
         self._detail_plan=None
         self._detail_failure=None
         self._detail_changed_at=0.
         self._detail_cache=DecodedChunkCache()
         self._detail_busy=False
         self._detail_rendering=False
-        self.state.update(detail_enabled=False,detail_depth=100.,detail_frozen=False,detail_level=0,
+        self.state.update(detail_enabled=False,detail_depth=100.,detail_position=0.,detail_frozen=False,detail_level=0,
                           detail_depth_um='',detail_notice='')
+        self.state.update(detail_position_draft=0.)
+        self.state.client_only('detail_position_draft')
         self.server.controller.trigger('nim_auto_detail')(self.receive_auto_detail)
 
     def reset_auto_detail(self):
         self._detail_cache.clear()
+        self._detail_cache.close()
         if self._detail_timer:self._detail_timer.cancel()
         self._detail_timer=None
+        self._detail_legacy_position=None
         self._detail_overview=None
         self._detail_planes=self._detail_frozen=self._detail_key=self._detail_plan=None
+        self._slab_key=None
         self._detail_failure=None
         self._detail_busy=False
-        self.state.update(detail_enabled=False,detail_depth=100.,detail_frozen=False,
+        self.state.update(detail_enabled=False,detail_depth=100.,detail_position=0.,detail_frozen=False,
                           detail_depth_um='',detail_notice='')
         if hasattr(self,'mapper'):self.mapper.RemoveAllClippingPlanes()
 
     def auto_detail_state(self):
-        return dict(enabled=bool(self.state.detail_enabled),depth=float(self.state.detail_depth),
+        return dict(enabled=bool(self.state.detail_enabled),depth=float(self.state.detail_depth),position=float(self.state.detail_position),position_reference='crop',
                     frozen_planes=self._detail_frozen.tolist() if self._detail_frozen is not None else None)
 
     def restore_auto_detail(self,spec):
+        self._detail_legacy_position=(float(spec.get('position',0.)) if spec.get('enabled') and spec.get('position_reference')!='crop' else None)
         self._detail_frozen=np.asarray(spec['frozen_planes'],dtype=float) if spec.get('frozen_planes') is not None else None
         self._detail_key=None
-        self.state.update(detail_enabled=spec.get('enabled',False),detail_depth=spec.get('depth',100.),
+        self._slab_key=None
+        self.state.update(detail_enabled=spec.get('enabled',False),detail_depth=spec.get('depth',100.),detail_position=spec.get('position',0.),
                           detail_frozen=self._detail_frozen is not None)
+
+    def migrate_depth_position(self):
+        if self._detail_legacy_position is None:return
+        camera=self.renderer.GetActiveCamera()
+        bounds=np.asarray(self.crop_world_bounds(self.state.crop_bounds)).reshape(3,2)
+        corners=np.array([(*p,1.) for p in product(*bounds)]) @ self.sample_pose_matrix().T
+        depths=(corners[:,:3]-camera.GetFocalPoint()) @ np.asarray(camera.GetDirectionOfProjection())
+        old=self._detail_legacy_position/100*max(abs(depths.min()),abs(depths.max()))
+        self.state.detail_position=float(np.clip(200*(old-depths.min())/max(1e-15,np.ptp(depths))-100,-100,100))
+        self._detail_legacy_position=None
 
     def receive_auto_detail(self,spec,context):
         if context!=self.state.sample_context or not self.state.has_volume or self.state.volume_loading:return
         try:
             depth=float(spec['depth'])
             if not math.isfinite(depth) or not 0<=depth<=100:raise ValueError('Depth must be between 0 and 100.')
-            enabled=bool(spec['enabled'])
-            self.state.update(detail_enabled=enabled,detail_depth=depth,render_error='')
-            if not enabled:
-                self.reset_auto_detail()
-                self.state.detail_depth=depth
-                self.receive_volume_view(dict(crop=self.state.crop_bounds,level=self.state.render_level,
-                    limit=self.state.volume_preview_mib),context)
-            else:
+            position=float(spec.get('position',self.state.detail_position))
+            if not math.isfinite(position) or not -100<=position<=100:raise ValueError('Depth centre must be between −100 and 100.')
+            enabled=bool(spec['enabled']);was_enabled=bool(self.state.detail_enabled)
+            self.state.update(detail_enabled=enabled,detail_depth=depth,detail_position=position,render_error='')
+            if was_enabled and not enabled:self.stop_detail_loading()
+            if 'freeze' in spec:
+                self._detail_frozen=self.detail_view_planes().copy() if spec['freeze'] else None
+                self.state.detail_frozen=self._detail_frozen is not None
+            self._slab_key=self._detail_key=None;self._detail_failure=None
+            if enabled:
                 self.cancel_render_load()
                 self.state.render_level='auto'
                 self._render_spec=dict(crop=tuple(map(tuple,self.state.crop_bounds)),level='auto')
-                if 'freeze' in spec:
-                    self._detail_frozen=None
-                    if spec['freeze']:
-                        planes=self.detail_view_planes()
-                        self._detail_frozen=planes.copy()
-                    self.state.detail_frozen=self._detail_frozen is not None
-                self._detail_key=None;self._detail_failure=None
-                self.detail_refresh()
-                self.view.update()
+            self.detail_refresh()
+            if was_enabled and not enabled:
+                self.receive_volume_view(dict(crop=self.state.crop_bounds,level=self.state.render_level,
+                    limit=self.state.volume_preview_mib),context)
+            self.view.update()
             self.schedule_project_save()
         except (KeyError,TypeError,ValueError) as error:
             self.state.render_error=str(error)
         self.state.flush()
 
-    def detail_view_planes(self):
+    def depth_slab_planes(self,crop=None,*,report_depth=True):
+        """Depth-only half-spaces, independent of camera translation/frustum."""
+        camera=self.renderer.GetActiveCamera()
+        direction=np.asarray(camera.GetDirectionOfProjection())
+        bounds=np.asarray(self.crop_world_bounds(crop or self.state.crop_bounds)).reshape(3,2)
+        pose=self.sample_pose_matrix()
+        corners=np.array([(*p,1.) for p in product(*bounds)]) @ pose.T
+        depths=corners[:,:3] @ direction
+        value=float(self.state.detail_depth)
+        thickness=float(np.ptp(depths)) if value>=100 else self.camera_view_span()*(2**(-3+6*value/100))
+        thickness=max(float(np.min(self.render_source.spacing)),thickness)
+        if report_depth:self.state.detail_depth_um=f'{thickness*1000:.5g} µm'
+        centre=float(depths.min())+(float(self.state.detail_position)+100)/200*float(np.ptp(depths))
+        world=np.array([np.r_[direction,-centre+thickness/2],np.r_[-direction,centre+thickness/2]])
+        local=world @ pose
+        return local/np.linalg.norm(local[:,:3],axis=1)[:,None]
+
+    def detail_view_planes(self,crop=None,*,report_depth=True):
         camera=self.renderer.GetActiveCamera()
         copy=vtk.vtkCamera();copy.DeepCopy(camera)
         # Plan from the centre camera, independently of which eye rendered last.
@@ -123,35 +186,38 @@ class AutoDetail:
         coefficients=[0.]*24
         copy.GetFrustumPlanes(self.renderer.GetTiledAspectRatio(),coefficients)
         sides=np.asarray(coefficients).reshape(6,4)[:4]
-        focal=np.asarray(camera.GetFocalPoint())
-        direction=np.asarray(camera.GetDirectionOfProjection())
-        bounds=np.asarray(self.crop_world_bounds(self.state.crop_bounds)).reshape(3,2)
-        corners=np.array([(*p,1.) for p in product(*bounds)]) @ self.sample_pose_matrix().T
-        depths=(corners[:,:3]-focal) @ direction
         if self.window.GetStereoRender():
-            # Enclose both eye views conservatively. Bound the eye displacement
-            # and projection shear over the complete crop, including its depth.
+            bounds=np.asarray(self.crop_world_bounds(crop or self.state.crop_bounds)).reshape(3,2)
+            corners=np.array([(*p,1.) for p in product(*bounds)]) @ self.sample_pose_matrix().T
+            depths=(corners[:,:3]-camera.GetFocalPoint()) @ np.asarray(camera.GetDirectionOfProjection())
             margin=math.tan(math.radians(camera.GetEyeAngle()/2))*(2*camera.GetDistance()+max(abs(depths.min()),abs(depths.max())))
             sides=sides.copy()
             sides[:,3]+=margin*np.linalg.norm(sides[:,:3],axis=1)
-        value=float(self.state.detail_depth)
-        thickness=2*max(abs(depths.min()),abs(depths.max())) if value>=100 else self.camera_view_span()*(2**(-3+6*value/100))
-        thickness=max(float(np.min(self.render_source.spacing)),thickness)
-        self.state.detail_depth_um=f'{thickness*1000:.5g} µm'
-        front=max(-thickness/2,-camera.GetDistance()+max(camera.GetClippingRange()[0],1e-6))
-        world=np.vstack([sides,np.r_[direction,-direction @ focal-front],np.r_[-direction,direction @ focal+thickness/2]])
-        local=world @ self.sample_pose_matrix()
-        return local/np.linalg.norm(local[:,:3],axis=1)[:,None]
+        local=sides @ self.sample_pose_matrix()
+        local=local/np.linalg.norm(local[:,:3],axis=1)[:,None]
+        return np.vstack([local,self.depth_slab_planes(crop,report_depth=report_depth)])
 
     def detail_clip(self):
         self.mapper.RemoveAllClippingPlanes()
         if self._detail_planes is None:return
-        world=self._detail_planes @ np.linalg.inv(self.sample_pose_matrix())
+        world=self.slab_clip_planes() @ np.linalg.inv(self.sample_pose_matrix())
         for coefficients in world:
             normal=coefficients[:3]
             plane=vtk.vtkPlane();plane.SetNormal(*normal)
             plane.SetOrigin(*(-coefficients[3]*normal/(normal @ normal)))
             self.mapper.AddClippingPlane(plane)
+
+    def slab_clip_planes(self,planes=None,crop=None):
+        """Full depth keeps the crop, independently of the centre-plane position."""
+        if planes is None:planes=self._detail_planes
+        if float(self.state.detail_depth)<100:return planes
+        bounds=np.asarray(self.crop_world_bounds(crop or self.state.crop_bounds)).reshape(3,2)
+        corners=np.array(list(product(*bounds)))
+        normal=planes[-2,:3];depths=corners @ normal
+        result=planes.copy()
+        result[-2]=np.r_[normal,-depths.min()]
+        result[-1]=np.r_[-normal,depths.max()]
+        return result
 
     def detail_camera_key(self):
         camera=self.renderer.GetActiveCamera()
@@ -159,31 +225,51 @@ class AutoDetail:
                     camera.GetViewAngle(),camera.GetParallelScale(),float(camera.GetParallelProjection()),
                     self.renderer.GetTiledAspectRatio()),9)),
                 tuple(self.sample_pose_matrix().ravel()),tuple(map(tuple,self.state.crop_bounds)),
-                float(self.state.detail_depth),float(self.state.volume_preview_mib),bool(self.state.detail_frozen),
+                float(self.state.detail_depth),float(self.state.detail_position),float(self.state.volume_preview_mib),bool(self.state.detail_frozen),
                 bool(self.window.GetStereoRender()),float(camera.GetEyeAngle()))
 
     def detail_render_start(self,*_):
-        if self._detail_rendering or not self.state.detail_enabled:return
+        if self._detail_rendering:return
+        self.schedule_slab_slice()
         if self.state.volume_loading or not self.state.has_volume:return
         self._detail_rendering=True
         try:self.detail_refresh()
         except Exception as error:
-            self.state.render_error=f'Auto detail: {error}'
+            self.state.render_error=f'Volume view: {error}'
         finally:self._detail_rendering=False
 
-    def detail_refresh(self,force=False):
-        if not self.state.detail_enabled or not self.state.has_volume or self.state.volume_loading:return
-        key=self.detail_camera_key()
-        changed=key!=self._detail_key
-        if not force and not changed:return
-        if changed:self._detail_changed_at=time.monotonic()
-        self._detail_key=key
+    def refresh_slab(self,key=None,force=False):
+        """Apply the viewing slab independently of data-loading policy."""
+        if not self.state.has_volume or self.state.volume_loading:return
+        if key is None:key=self.detail_camera_key()
+        if not force and key==self._slab_key:return
+        self._slab_key=key
         planes=self._detail_frozen if self._detail_frozen is not None else self.detail_view_planes()
         if self._detail_frozen is not None:
             thickness=max(0.,planes[-2,3]+planes[-1,3])
             self.state.detail_depth_um=f'{thickness*1000:.5g} µm'
         self._detail_planes=planes
         self.detail_clip()
+
+    def stop_detail_loading(self):
+        """Leave the viewing slab in place when leaving automatic detail."""
+        self.cancel_render_load()
+        if self._detail_timer:self._detail_timer.cancel()
+        self._detail_timer=None
+        self._detail_plan=self._detail_key=self._detail_failure=self._detail_overview=None
+        self._detail_cache.clear()
+        self.state.update(detail_enabled=False,detail_notice='')
+
+    def detail_refresh(self,force=False):
+        if not self.state.has_volume or self.state.volume_loading:return
+        key=self.detail_camera_key()
+        self.refresh_slab(key,force)
+        if not self.state.detail_enabled:return
+        changed=key!=self._detail_key
+        if not force and not changed:return
+        if changed:self._detail_changed_at=time.monotonic()
+        self._detail_key=key
+        planes=self.slab_clip_planes()
         manual=tuple(map(tuple,self.state.crop_bounds))
         points=region_vertices(planes,self.crop_world_bounds(manual))
         required=enclosing_crop(points,self.render_source,manual)

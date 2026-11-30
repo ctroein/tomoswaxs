@@ -7,6 +7,8 @@ import threading
 import uuid
 from copy import deepcopy
 
+import numpy as np
+
 from trame.widgets import html, quasar
 
 from .projects import Project, VIEW_FIELDS, legacy_axis, validate_view
@@ -123,12 +125,12 @@ class ProjectWorkflow(SampleManagement):
             self.zoom_out_limit=camera['zoom_out_limit']
             self._zoom_camera=(cam.GetViewAngle(),cam.GetDistance())
             self.sync_camera_angle()
-            self._camera_crop_key=tuple(self.visible_crop_centre())
         else:
             self._beamline_was_visible=False
             self.state.update(beamline_level='sample',beamline_visible=False)
             self.sync_beamline()
             self.reset_camera()
+        self.migrate_depth_position()
         if self._beamline_download_ready:
             self.request_beamline_model(self.state.beamline_level)
 

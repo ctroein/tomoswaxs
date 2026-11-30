@@ -24,6 +24,13 @@ class Reader:
 
 
 class VolumeCacheChecks(unittest.TestCase):
+    def test_reads_reuse_workers_after_cache_eviction(self):
+        cache=DecodedChunkCache();self.addCleanup(cache.close)
+        data=da.zeros((16,16,16),chunks=8);cache.resize(1024**2)
+        cache.read(data,(slice(0,8),)*3,'source',None,1024**2)
+        pool=cache._pool;cache.clear()
+        cache.read(data,(slice(8,16),)*3,'source',None,1024**2)
+        self.assertIs(cache._pool,pool)
     def test_overlap_stride_edges_and_source_identity(self):
         values=np.arange(21*23*25,dtype='>f4').reshape(21,23,25)
         values[8,9,10]=np.nan

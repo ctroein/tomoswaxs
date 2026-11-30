@@ -204,8 +204,6 @@ class Volume:
     display_threshold: float | None = None
     display_selection: tuple | None = None
     refined_from: int | None = None
-    refinement_history: tuple = ()      # (source level, subsampling stride) per loaded array
-    refinement_stop: str = ''          # finest / limit / empty after the final bounds check
     refinement_crop: tuple | None = None
     refinement_spacing: tuple | None = None
 

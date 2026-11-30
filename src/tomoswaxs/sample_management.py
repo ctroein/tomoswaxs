@@ -139,7 +139,6 @@ class SampleManagement:
                         html.Button('Remove from project',click=(self.remove_managed_sample,'[managed_sample_choice]'),disabled=('volume_loading || !managed_sample_choice',),
                                     title='Remove this sample’s project entry and saved settings; keep its data files.')
                     html.P('{{ volume_progress }}',v_if=('volume_loading',),raw_attrs=['role="status"'])
-                    html.Button('Cancel loading',v_if=('volume_loading',),click=self.cancel_volume_load)
                     html.P('{{ sample_manager_error }}',v_if=('sample_manager_error',),classes='picker-error',raw_attrs=['role="alert"'])
                 with quasar.QCardActions(align='right'):
                     html.Button('Close',click='show_samples = false')

@@ -106,8 +106,10 @@ class CropChecks(unittest.TestCase):
         self.assertEqual(app.volume.shape,(50,60,51))
         self.assertAlmostEqual(app.sample.GetProperty().GetScalarOpacityUnitDistance(),float(min(app._empty_source.spacing)))
         after=app.capture_view()
-        # Cropping recentres the orbit target while retaining direction/zoom.
-        np.testing.assert_allclose(after['camera']['focal_point'],app.visible_crop_centre(),atol=1e-12)
+        # Cropping changes the independent pivot while keeping camera framing.
+        np.testing.assert_allclose(app.orbit_pivot(),app.visible_crop_centre(),atol=1e-12)
+        np.testing.assert_allclose(after['camera']['focal_point'],before['camera']['focal_point'],atol=1e-12)
+        np.testing.assert_allclose(after['camera']['position'],before['camera']['position'],atol=1e-12)
         np.testing.assert_allclose(np.subtract(after['camera']['position'],after['camera']['focal_point']),
                                    np.subtract(before['camera']['position'],before['camera']['focal_point']),atol=1e-12)
         for key in ('view_up','view_angle','parallel_scale','parallel_projection','zoom_out_limit'):

@@ -11,11 +11,38 @@ import numpy as np
 from trame.app import get_server
 
 from sample_fixture import Demo
-from tomoswaxs.auto_detail import box_planes,region_vertices,enclosing_crop
+from tomoswaxs.auto_detail import box_planes,region_vertices,region_centre,enclosing_crop
 from tomoswaxs.projects import validate_view
 
 
 class AutoDetailChecks(unittest.TestCase):
+    def test_clipped_box_centroid_and_empty_selection(self):
+        bounds=np.array([[0,1]]*3)
+        np.testing.assert_allclose(region_centre(np.empty((0,4)),bounds),[.5]*3)
+        # Remove a corner tetrahedron: volume 1/6 and centroid (1/4,1/4,1/4).
+        np.testing.assert_allclose(region_centre(np.array([[1.,1.,1.,-1.]]),bounds),[.55]*3)
+        self.assertIsNone(region_centre(np.array([[1.,0.,0.,-2.]]),bounds))
+        # Centroid remains continuous as a clipping plane crosses cube vertices.
+        centres=[region_centre(np.array([[1.,1.,1.,-v]]),bounds) for v in (1-1e-6,1,1+1e-6)]
+        np.testing.assert_allclose(centres,[[.55]*3]*3,atol=1e-6)
+
+    def test_level_chooser_switches_loading_policy_and_preserves_slab(self):
+        app=self.app()
+        async def run():
+            app.receive_auto_detail(dict(enabled=False,depth=25,position=20,freeze=True),app.state.sample_context)
+            planes=app._detail_frozen.copy()
+            for level,enabled in [('auto',True),(2,False),('auto',False)]:
+                app.receive_volume_view(dict(crop=app.state.crop_bounds,level=level,limit=64,detail_enabled=enabled),app.state.sample_context)
+                await self.settled(app)
+                self.assertFalse(app.state.render_error)
+                self.assertEqual(app.state.detail_enabled,enabled)
+                self.assertEqual(app.state.render_level,str(level))
+                self.assertEqual(app.state.detail_position,20)
+                np.testing.assert_allclose(app._detail_frozen,planes)
+                view=app.capture_view();validate_view(view)
+                self.assertEqual(view['volume']['auto_detail']['enabled'],enabled)
+        asyncio.run(run())
+
     def app(self):
         app=Demo(get_server('detail-'+uuid.uuid4().hex,client_type='vue3'))
         self.addCleanup(app.window.Finalize)
@@ -46,6 +73,38 @@ class AutoDetailChecks(unittest.TestCase):
         np.testing.assert_allclose(points.max(axis=0),[.5,1,2])
         self.assertEqual(len(region_vertices(box_planes([[4,5],[4,5],[4,5]]),bounds)),0)
 
+    def test_full_depth_position_moves_section_without_clipping_crop(self):
+        from itertools import product
+        from tomoswaxs.slab_slice import slab_frame
+        app=self.app();bounds=np.asarray(app.crop_world_bounds(app.state.crop_bounds)).reshape(3,2)
+        corners=np.array(list(product(*bounds)));centres=[];required=[]
+        for position in (-100,0,100):
+            app.receive_auto_detail(dict(enabled=True,depth=100,position=position),app.state.sample_context)
+            planes=app.slab_clip_planes()
+            self.assertTrue(np.all(corners @ planes[-2:,:3].T+planes[-2:,3]>=-1e-10))
+            centres.append(slab_frame(app._detail_planes)[0]);required.append(app._detail_plan['required'])
+        self.assertFalse(np.allclose(centres[0],centres[-1]))
+        self.assertEqual(required[0],required[1]);self.assertEqual(required[1],required[2])
+        with patch.object(app,'queue_render_load'):
+            app.receive_auto_detail(dict(enabled=False,depth=20,position=30),app.state.sample_context)
+        np.testing.assert_array_equal(app.slab_clip_planes(),app._detail_planes)
+
+    def test_position_endpoints_follow_crop_depth_with_off_centre_focus(self):
+        from itertools import product
+        from tomoswaxs.slab_slice import slab_frame
+        app=self.app();camera=app.renderer.GetActiveCamera()
+        crop=[[10,50],[20,100],[30,120]]
+        app.publish_crop(dict(crop=crop,level='auto'));app.set_crop_planes(crop)
+        focal=np.asarray(camera.GetFocalPoint());direction=np.asarray(camera.GetDirectionOfProjection())
+        bounds=np.asarray(app.crop_world_bounds(crop)).reshape(3,2)
+        corners=np.array([(*p,1.) for p in product(*bounds)]) @ app.sample_pose_matrix().T
+        depths=(corners[:,:3]-focal)@direction
+        for position,expected in [(-100,depths.min()),(0,(depths.min()+depths.max())/2),(100,depths.max())]:
+            app.state.detail_position=position
+            centre,_,_=slab_frame(app.detail_view_planes())
+            self.assertAlmostEqual((centre-focal)@direction,expected)
+        np.testing.assert_allclose(camera.GetFocalPoint(),focal)
+
     def test_zoom_depth_freeze_and_orbit_preserve_manual_crop_and_focus(self):
         app=self.app();camera=app.renderer.GetActiveCamera()
         manual=[p[:] for p in app.state.crop_bounds];focus=camera.GetFocalPoint()
@@ -63,7 +122,7 @@ class AutoDetailChecks(unittest.TestCase):
         np.testing.assert_allclose(app._detail_planes,frozen)
         self.assertEqual(region,app._detail_plan['crop'])
         self.assertEqual(app.state.crop_bounds,manual)
-        np.testing.assert_allclose(camera.GetFocalPoint(),focus)
+        np.testing.assert_allclose(camera.GetFocalPoint(),focus,atol=1e-12)
         view=app.capture_view();validate_view(view)
         self.assertEqual(view['volume']['auto_detail']['frozen_planes'],frozen.tolist())
         app.reset_auto_detail();app.restore_view(view);app.detail_refresh()
@@ -119,8 +178,51 @@ class AutoDetailChecks(unittest.TestCase):
             self.assertGreaterEqual(app.loaded_volume.level,1)
             app.receive_auto_detail(dict(enabled=False,depth=30),app.state.sample_context)
             await self.settled(app)
-            self.assertEqual(app.mapper.GetNumberOfClippingPlanes(),0)
+            self.assertEqual(app.mapper.GetNumberOfClippingPlanes(),6)
+            self.assertEqual(app.state.detail_depth,30)
             self.assertEqual(app.loaded_volume.crop,tuple(map(tuple,app.state.crop_bounds)))
+        asyncio.run(run())
+
+    def test_fixed_level_depth_freeze_orbit_and_saved_view(self):
+        from tomoswaxs.slab_slice import slab_frame
+        app=self.app();app.state.render_level='2'
+        app._render_spec=dict(crop=tuple(map(tuple,app.state.crop_bounds)),level=2)
+        loaded=app.render_source.preview(8,level=2)
+        app.install_detail_volume(loaded,render=False)
+        with patch.object(app,'queue_render_load') as load:
+            app.receive_auto_detail(dict(enabled=False,depth=10,position=25),app.state.sample_context)
+            plane=app._detail_planes.copy();centre=slab_frame(plane)[0]
+            self.assertEqual(app.mapper.GetNumberOfClippingPlanes(),6)
+            self.assertIsNone(app._detail_plan)
+            self.assertIs(app.loaded_volume,loaded)
+            app.receive_auto_detail(dict(enabled=False,depth=10,position=-25),app.state.sample_context)
+            self.assertFalse(np.allclose(slab_frame(app._detail_planes)[0],centre))
+            app.receive_auto_detail(dict(enabled=False,depth=10,position=-25,freeze=True),app.state.sample_context)
+            frozen=app._detail_frozen.copy()
+            app.renderer.GetActiveCamera().Azimuth(40);app.detail_refresh()
+            np.testing.assert_allclose(app._detail_planes,frozen)
+            view=app.capture_view();validate_view(view)
+            self.assertEqual(view['volume']['level'],2)
+            self.assertFalse(view['volume']['auto_detail']['enabled'])
+            app.reset_auto_detail();app.restore_view(view);app.detail_refresh()
+            self.assertEqual(app.state.detail_position,-25)
+            np.testing.assert_allclose(app._detail_planes,frozen)
+            app.receive_auto_detail(dict(enabled=False,depth=10,position=-25,freeze=False),app.state.sample_context)
+            self.assertFalse(np.allclose(app._detail_planes,frozen))
+            self.assertEqual(app.state.render_level,'2')
+            load.assert_not_called()
+
+    def test_leaving_auto_detail_preserves_frozen_slab(self):
+        app=self.app()
+        async def run():
+            app.receive_auto_detail(dict(enabled=True,depth=20,position=15,freeze=True),app.state.sample_context)
+            frozen=app._detail_frozen.copy()
+            app.receive_auto_detail(dict(enabled=False,depth=20,position=15),app.state.sample_context)
+            await self.settled(app)
+            self.assertFalse(app.state.detail_enabled)
+            self.assertIsNone(app._detail_plan)
+            np.testing.assert_allclose(app._detail_planes,frozen)
+            self.assertTrue(app.state.detail_frozen)
         asyncio.run(run())
 
     def test_progressive_levels_and_small_orbits_reuse_detail(self):

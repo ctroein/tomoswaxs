@@ -299,7 +299,6 @@ details > summary:focus-visible {outline:2px solid var(--accent);outline-offset:
 .resolution-limit input {width:6.3em;min-width:0}
 .loaded-array-summary {white-space:pre-line}
 .detail-controls,.detail-depth-row {display:flex;align-items:center;gap:.5rem;margin-bottom:.5rem}
-.detail-controls .detail-enable {display:flex;align-items:center;gap:.3rem;margin:0;flex:1}
 .detail-controls button {font-size:.9rem}
 .detail-depth-row label {margin:0}
 .detail-depth-row input {flex:1;min-width:3rem;width:0}
@@ -353,3 +352,13 @@ details > summary:focus-visible {outline:2px solid var(--accent);outline-offset:
 .picker-source-kind,.picker-source-kind label,.picker-url-field {display:flex;align-items:center;gap:.5rem}
 .picker-source-kind {gap:1rem}
 .picker-url-field input {flex:1;min-width:0;background:var(--input);color:var(--text);border:1px solid var(--border);padding:.35rem .5rem}
+
+.detail-position-heading {display:flex;align-items:center;gap:.4rem;margin-top:.5rem}
+.detail-position-heading label {margin:0;flex:1}
+.detail-position-value {font-variant-numeric:tabular-nums;white-space:nowrap;min-width:3.8em;text-align:right}
+.detail-position-heading button {display:flex;align-items:center;justify-content:center;padding:.225rem .35rem}
+.detail-position-slider {display:block;width:100%;margin:.45rem 0 .7rem}
+
+.crop-summary-row {display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:.4rem 0}
+.crop-summary-row .crop-actions {display:flex;align-items:center;gap:.4rem;margin:0;flex-wrap:nowrap}
+.crop-summary-row .crop-actions button {display:inline-flex;align-items:center;justify-content:center;padding:.225rem .4rem}

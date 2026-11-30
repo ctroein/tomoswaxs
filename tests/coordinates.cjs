@@ -54,7 +54,7 @@ module.exports = async function checkCoordinates() {
   assert.deepEqual([sizes.sample_voxel_x,sizes.sample_voxel_y,sizes.sample_voxel_z],[2,3,8],'An invalid edit preserves the last valid ratio');
 
   const values={beam_x:250,beam_y:0,angle:35,camera_angle:35,draft_camera_angle:0,rotation_playing:false};
-  const listeners=[],submitted=[],handlers={};let controls;
+  const listeners=[],submitted=[],handlers={};let controls,browserClock=0,browserTimer;
   const state={get:key=>values[key],addListener:fn=>listeners.push(fn),set(key,value){
     if(values[key]===value)return;
     values[key]=value;listeners.forEach(fn=>fn({type:'dirty-state',keys:[key]}));
@@ -62,7 +62,7 @@ module.exports = async function checkCoordinates() {
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/tomoswaxs/assets/coordinates.js'),'utf8'),{
     window:controls={trame:{state},nimUpdates:{submit:(kind,value)=>submitted.push([kind,value])}},
     document:{addEventListener:(name,fn)=>{handlers[name]=fn;},hidden:false},
-    performance:{now:()=>0},setTimeout:()=>1,clearTimeout(){},console,
+    performance:{now:()=>browserClock},setTimeout:fn=>{browserTimer=fn;return 1;},clearTimeout(){},console,
   });
   assert.equal(values.draft_camera_angle,35);
   assert.equal(submitted.length,0);
@@ -100,8 +100,16 @@ module.exports = async function checkCoordinates() {
   const clickTarget=id=>({target:{closest:selector=>selector.split(',').some(part=>part.trim()===id) ? {} : null}});
   handlers.click(clickTarget('#rotation-toggle'));
   assert.equal(values.rotation_playing,true);
+  browserClock+=50;browserTimer();
+  assert.equal(submitted.at(-1)[1].finished,false,'Playback frames are intermediate camera updates');
+  const duringPlayback=submitted.length;
+  handlers.focusout({target:{matches:()=>true}});
+  assert.equal(submitted.length,duringPlayback,'Focus changes do not submit a final update during playback');
+  browserClock+=50;browserTimer();
+  assert.equal(submitted.at(-1)[1].finished,false,'Playback ticks remain intermediate updates');
   handlers.click(clickTarget('#rotation-toggle'));
   assert.equal(values.rotation_playing,false,'Clicking the playing button pauses rotation');
+  assert.equal(submitted.at(-1)[1].finished,true,'Pause submits the final camera update');
   handlers.click(clickTarget('#rotation-toggle'));
   assert.equal(values.rotation_playing,true);
   handlers.click(clickTarget('#saved-views'));

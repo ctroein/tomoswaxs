@@ -2,7 +2,16 @@
 import math
 from itertools import product
 import numpy as np
+import vtk
 from .orientation import sample_rotation
+
+
+def axis_rotation(axis,angle):
+    axis=np.asarray(axis,dtype=float);axis=axis/np.linalg.norm(axis)
+    x,y,z=axis
+    cross=np.array([[0,-z,y],[z,0,-x],[-y,x,0]])
+    radians=math.radians(angle)
+    return np.eye(3)+math.sin(radians)*cross+(1-math.cos(radians))*(cross@cross)
 
 
 class CameraControls:
@@ -34,7 +43,6 @@ class CameraControls:
         camera.SetClippingRange(near,far)
 
     def init_camera_controls(self):
-        self._camera_crop_key=None
         self.state.update(camera_angle=0.,draft_camera_angle=0.,stereo_enabled=False,stereo_strength=2.,stereo_swap=False,stereo_notice='')
         self.state.client_only('draft_camera_angle')
         self.server.controller.trigger('nim_camera_angle')(self.receive_camera_angle)
@@ -83,13 +91,16 @@ class CameraControls:
             return
         self.reset_camera(True)
 
-    def sync_camera_angle(self,*_):
-        if not hasattr(self,'renderer'):
-            return
+    def camera_heading(self):
         camera=self.renderer.GetActiveCamera()
         direction=np.asarray(camera.GetPosition())-camera.GetFocalPoint()
         if np.hypot(direction[0],direction[2])>1e-10:
-            self.state.camera_angle=round(math.degrees(math.atan2(direction[0],direction[2])),3)
+            return math.degrees(math.atan2(direction[0],direction[2]))
+        return float(self.state.camera_angle)
+
+    def sync_camera_angle(self,*_):
+        if hasattr(self,'renderer'):
+            self.state.camera_angle=round(self.camera_heading(),3)
 
     def camera_sample_points(self):
         bounds=np.asarray(self.crop_world_bounds(self.state.crop_bounds)).reshape(3,2)
@@ -107,26 +118,90 @@ class CameraControls:
         return (self.sample_pose_matrix() @ centre)[:3]
 
     def visible_crop_bounds(self):
-        from itertools import product
         bounds=np.asarray(self.crop_world_bounds(self.state.crop_bounds)).reshape(3,2)
         points=np.array([(*point,1.) for point in product(*bounds)])
         world=(points @ self.sample_pose_matrix().T)[:,:3]
         return np.column_stack([world.min(axis=0),world.max(axis=0)]).ravel()
 
-    def focus_visible_crop(self,crop=None,force=False):
-        if not hasattr(self,'renderer') or not self.state.has_volume:
-            return
-        if self.state.beamline_visible and self._beamline_scope!='sample':return
-        centre=self.visible_crop_centre(crop)
-        key=tuple(centre)
-        if not force and self._camera_crop_key is not None and np.allclose(
-                self._camera_crop_key,key,rtol=1e-10,atol=1e-12):
-            return
-        self._camera_crop_key=key
+    def orbit_pivot(self):
+        """Derive the centre from current geometry; never retain an old pivot."""
+        if self.state.beamline_visible and self._beamline_scope!='sample':
+            return np.asarray(self.beamline.bounds).reshape(3,2).mean(axis=1)
+        if not self.state.has_volume:return np.zeros(3)
+        centre=self.visible_crop_centre()
+        if float(self.state.detail_depth)>=100:return centre
+        from .auto_detail import region_centre
+        # Only slab depth planes participate, including for frozen regions.
+        # Frustum sides determine loading coverage, not rotation geometry.
+        planes=(self._detail_frozen[-2:] if self._detail_frozen is not None
+                else self.depth_slab_planes(report_depth=False))
+        local=region_centre(planes,self.crop_world_bounds(self.state.crop_bounds))
+        if local is None:return centre
+        return (self.sample_pose_matrix() @ np.r_[local,1.])[:3]
+
+    def rotate_about_pivot(self,rotation):
+        """Preserve framing relative to the centre of the selected region."""
         camera=self.renderer.GetActiveCamera()
-        delta=centre-camera.GetFocalPoint()
-        camera.SetPosition(*(np.asarray(camera.GetPosition())+delta))
-        camera.SetFocalPoint(*centre)
+        pivot=self.orbit_pivot()
+        position=np.asarray(camera.GetPosition())
+        focal=np.asarray(camera.GetFocalPoint())
+        up=np.asarray(camera.GetViewUp())
+        camera.SetPosition(*(pivot+rotation @ (position-pivot)))
+        camera.SetFocalPoint(*(pivot+rotation @ (focal-pivot)))
+        camera.SetViewUp(*(rotation @ up))
+        camera.OrthogonalizeViewUp()
+        # A live slab changes orientation with the camera. Track its derived
+        # centre, preserving the same camera-space offset from that centre.
+        # This makes separate small turns compose like one larger turn.
+        shift=self.orbit_pivot()-pivot
+        camera.SetPosition(*(np.asarray(camera.GetPosition())+shift))
+        camera.SetFocalPoint(*(np.asarray(camera.GetFocalPoint())+shift))
+
+    def upright_camera(self):
+        camera=self.renderer.GetActiveCamera()
+        normal=-np.asarray(camera.GetDirectionOfProjection())
+        up=np.array([0.,1.,0.])-normal*normal[1]
+        if np.linalg.norm(up)>1e-9:camera.SetViewUp(*(up/np.linalg.norm(up)))
+
+    def orbit_camera(self,azimuth,elevation):
+        """Orbit a possibly off-centre pivot, keeping its screen position fixed."""
+        camera=self.renderer.GetActiveCamera()
+        upright=bool(self.state.beamline_visible)
+        if upright:self.upright_camera()
+        up=np.array([0.,1.,0.]) if upright else np.asarray(camera.GetViewUp())
+        yaw=axis_rotation(up,azimuth)
+        normal=yaw @ -np.asarray(camera.GetDirectionOfProjection())
+        right=np.cross(up,normal)
+        if np.linalg.norm(right)<1e-8:right=np.cross(camera.GetViewUp(),normal)
+        right/=np.linalg.norm(right)
+        if upright:
+            current=math.degrees(math.asin(np.clip(normal[1],-1.,1.)))
+            elevation=float(np.clip(current+elevation,-89.,89.)-current)
+        rotation=axis_rotation(right,-elevation) @ yaw
+        self.rotate_about_pivot(rotation)
+        if upright:self.upright_camera()
+
+    def camera_mouse_move(self,style,_event):
+        mode=style.GetState()
+        if mode not in (vtk.VTKIS_ROTATE,vtk.VTKIS_SPIN):
+            style.OnMouseMove();return
+        if mode==vtk.VTKIS_SPIN and self.state.beamline_visible:return
+        x,y=self.interactor.GetEventPosition()
+        old_x,old_y=self.interactor.GetLastEventPosition()
+        width,height=self.window.GetSize()
+        if not width or not height:return
+        if mode==vtk.VTKIS_ROTATE:
+            factor=20*style.GetMotionFactor()
+            self.orbit_camera((old_x-x)*factor/width,(old_y-y)*factor/height)
+        else:
+            self.renderer.SetWorldPoint(*self.orbit_pivot(),1.)
+            self.renderer.WorldToDisplay()
+            cx,cy,_=self.renderer.GetDisplayPoint()
+            delta=math.degrees(math.atan2(y-cy,x-cx)-math.atan2(old_y-cy,old_x-cx))
+            self.rotate_about_pivot(axis_rotation(self.renderer.GetActiveCamera().GetDirectionOfProjection(),delta))
+        self.reset_clipping_range()
+        style.InvokeEvent(vtk.vtkCommand.InteractionEvent)
+        self.interactor.Render()
 
     def receive_camera_angle(self,value,finished=True,context=None):
         if self.state.volume_loading or not self.state.has_volume or (context is not None and context!=self.state.sample_context):
@@ -135,14 +210,10 @@ class CameraControls:
         except (TypeError,ValueError):return
         if not math.isfinite(angle):return
         angle=self.wrap_angle(angle)
-        if not self.state.detail_enabled:self.focus_visible_crop(force=True)
-        self.sync_camera_angle()
-        delta=self.wrap_angle(angle-float(self.state.camera_angle))
-        rotation=sample_rotation('y',delta)
-        camera=self.renderer.GetActiveCamera()
-        centre=np.asarray(camera.GetFocalPoint())
-        camera.SetPosition(*(centre+rotation @ (np.asarray(camera.GetPosition())-centre)))
-        camera.SetViewUp(*(rotation @ np.asarray(camera.GetViewUp())))
+        # Use the exact geometric heading, never rounded UI state.
+        delta=self.wrap_angle(angle-self.camera_heading())
+        if self.state.beamline_visible:self.upright_camera()
+        self.rotate_about_pivot(sample_rotation('y',delta))
         self.reset_clipping_range()
         self.sync_camera_angle()
         self.view.update()

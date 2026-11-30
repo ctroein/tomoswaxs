@@ -63,13 +63,13 @@ class ContentRefinementChecks(unittest.TestCase):
         source.images.append(coarse)
         return source
 
-    def test_refinement_rechecks_translated_anisotropic_levels(self):
+    def test_single_refinement_preserves_translated_anisotropic_levels(self):
         source=self.source();manual=source.crop_bounds()
         base=source.preview(1,contrast=(0.,1e-20))
         self.assertEqual(base.level,1)
         with patch('tomoswaxs.volume_bounds.transparent_crop',wraps=transparent_crop) as scan:
             volume=source.preview(1,contrast=(0.,1e-20),refine=True,threshold=1e-21)
-            self.assertEqual(scan.call_count,2)
+            self.assertEqual(scan.call_count,1)
         self.assertEqual(volume.level,0)
         self.assertEqual(volume.refined_from,1)
         self.assertEqual(volume.crop,manual)
@@ -92,55 +92,41 @@ class ContentRefinementChecks(unittest.TestCase):
             source.images.append(image)
         return source
 
-    def test_second_bounds_check_enables_an_additional_level(self):
-        source=self.pyramid();manual=source.crop_bounds()
-        base=source.preview(1,contrast=(0.,1e-20))
+    def test_refinement_does_not_attempt_a_second_pass(self):
+        source=self.pyramid();base=source.preview(1,contrast=(0.,1e-20))
         self.assertEqual(base.level,2)
-        result=source.preview(1,contrast=base.contrast,refine=True,threshold=1e-21)
-        self.assertEqual(result.level,0)
-        self.assertEqual(result.refinement_history,((2,1),(1,1),(0,1)))
-        self.assertEqual(result.refinement_stop,'finest')
+        with patch('tomoswaxs.volume_bounds.transparent_crop',wraps=transparent_crop) as scan:
+            result=source.preview(1,contrast=base.contrast,refine=True,threshold=1e-21)
+            self.assertEqual(scan.call_count,1)
+        self.assertEqual(result.level,1)
         self.assertEqual(result.refined_from,2)
-        self.assertEqual(result.crop,manual)
-        self.assertEqual(result.refinement_crop,((98,162),)*3)
-        self.assertEqual(result.values.shape,(64,)*3)
+        self.assertEqual(result.crop,source.crop_bounds())
         self.assertLessEqual(result.values.nbytes,1024**2)
         np.testing.assert_allclose(result.refinement_spacing,base.spacing)
-        np.testing.assert_array_equal(result.values,source.data[result.selection].compute())
-        app=Demo(get_server('multi-pass-'+uuid.uuid4().hex,client_type='vue3'))
-        self.addCleanup(app.window.Finalize);app.render_source=source
-        app.update_render_summary(result)
-        self.assertEqual(app.state.render_refinement,'Refined from L2 in 2 passes.')
-        self.assertIn('L2 → L1 → L0',app.state.render_refinement_detail)
-        self.assertIn('Finest stored resolution',app.state.render_refinement_detail)
+        np.testing.assert_array_equal(result.values,source.images[1].data[result.selection].compute())
 
-    def test_refinement_stops_when_the_next_level_still_exceeds_the_limit(self):
+    def test_single_refinement_stays_within_budget(self):
         source=self.pyramid(width=76)
         result=source.preview(1,contrast=(0.,1e-20),refine=True,threshold=1e-21)
         self.assertEqual(result.level,1)
-        self.assertEqual(result.refinement_history,((2,1),(1,1)))
-        self.assertEqual(result.refinement_stop,'limit')
         self.assertLessEqual(result.values.nbytes,1024**2)
-        self.assertTrue(all(s.start==1 and s.stop==41 for s in result.display_selection))
 
     def test_subsampled_single_level_can_reach_full_spacing(self):
         source=self.pyramid(width=52);del source.images[1:]
         result=source.preview(1,contrast=(0.,1e-20),refine=True,threshold=1e-21)
-        self.assertEqual(result.refinement_history,((0,4),(0,1)))
         self.assertEqual(result.stride,1)
         np.testing.assert_allclose(result.spacing,source.spacing)
-        self.assertEqual(result.refinement_stop,'finest')
 
-    def test_cancel_during_the_second_bounds_check_prevents_further_reads(self):
+    def test_cancel_after_bounds_check_prevents_the_refinement_read(self):
         source=self.pyramid();cancel=threading.Event();calls=[]
         def scan(values,threshold,**kwargs):
             calls.append(values.shape)
-            if len(calls)==2:cancel.set()
+            cancel.set()
             return transparent_crop(values,threshold,**kwargs)
         with patch('tomoswaxs.volume_bounds.transparent_crop',side_effect=scan):
             with self.assertRaises(ImportCancelled):
                 source.preview(1,cancel,contrast=(0.,1e-20),refine=True,threshold=1e-21)
-        self.assertEqual(calls,[(64,64,64),(34,34,34)])
+        self.assertEqual(calls,[(64,64,64)])
 
     def test_render_summary_describes_the_actual_vtk_array_and_refinement(self):
         source=self.source()
@@ -155,10 +141,8 @@ class ContentRefinementChecks(unittest.TestCase):
             dimensions='×'.join(map(str,app.mapper.GetInput().GetDimensions()))
             self.assertTrue(app.state.render_display.startswith(f'{dimensions} L{volume.level} voxels,'))
             if refine:
-                self.assertEqual(app.state.render_refinement,'Refined from L1 in 1 pass.')
                 self.assertEqual(volume.level,0)
             else:
-                self.assertFalse(app.state.render_refinement)
                 self.assertNotEqual(app._display_values.shape,volume.values.shape)
 
     def test_lower_threshold_reconsiders_original_coverage_and_explicit_level_does_not_refine(self):

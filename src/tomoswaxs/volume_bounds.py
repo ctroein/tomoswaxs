@@ -42,45 +42,29 @@ def _check_cancel(cancel):
 
 
 def refine_preview(volume, budget_mib, threshold, cancel=None, cache=None):
-    """Recheck each array and load the finest fitting level until no gain remains."""
+    """Trim the initial array's transparent margins and try one finer read."""
     source=volume.source
-    original_crop=volume.crop;requested=volume.requested_level
-    base_spacing=tuple(volume.spacing);base_level=volume.level
-    coverage=volume.refinement_crop or original_crop
-    history=[(volume.level,volume.stride)]
-    while True:
-        _check_cancel(cancel)
-        selection=transparent_crop(volume.values,threshold,empty_none=True,cancel=cancel)
-        volume.display_threshold=float(threshold)
-        volume.display_selection=selection if selection is not None else tuple(slice(0,min(2,n)) for n in volume.values.shape)
-        if selection is None:
-            volume.refinement_stop='empty';return volume
-        # Map retained cells, including their interpolation margin, to the
-        # full-resolution frame. Coverage only shrinks; the manual crop stays.
-        low=volume.origin+(np.array([s.start for s in selection][::-1])-.5)*volume.spacing
-        high=volume.origin+(np.array([s.stop for s in selection][::-1])-.5)*volume.spacing
-        start=np.floor((low-source.origin)/source.spacing+.5+1e-8).astype(int)
-        stop=np.ceil((high-source.origin)/source.spacing+.5-1e-8).astype(int)
-        crop=tuple((max(a,int(c)),min(b,int(d))) for (a,b),c,d in zip(coverage,start,stop))
-        if any(a>=b for a,b in crop):
-            volume.refinement_stop='empty';return volume
-        options=source.level_options(budget_mib,crop)
-        finer_options=[o for o in options
-                       if np.all(np.asarray(o['spacing'])<=volume.spacing*(1+1e-8))
-                       and np.any(np.asarray(o['spacing'])<volume.spacing*(1-1e-8))]
-        target=next((o for o in finer_options if o['fits']),None)
-        if target is None:
-            volume.refinement_stop='limit' if finer_options else 'finest'
-            return volume
-        _check_cancel(cancel)
-        finer=source.preview(budget_mib,cancel,crop,target['level'],cache=cache,contrast=volume.contrast)
-        _check_cancel(cancel)
-        history.append((finer.level,finer.stride))
-        finer.crop=original_crop;finer.requested_level=requested
-        finer.refined_from=base_level
-        finer.refinement_history=tuple(history)
-        finer.refinement_crop=crop
-        # Absence outside the final read was first tested at the base spacing.
-        # Keep that conservative coverage bound for Auto detail reuse checks.
-        finer.refinement_spacing=base_spacing
-        volume=finer;coverage=crop
+    _check_cancel(cancel)
+    selection=transparent_crop(volume.values,threshold,empty_none=True,cancel=cancel)
+    volume.display_threshold=float(threshold)
+    volume.display_selection=selection if selection is not None else tuple(slice(0,min(2,n)) for n in volume.values.shape)
+    if selection is None:return volume
+    low=volume.origin+(np.array([s.start for s in selection][::-1])-.5)*volume.spacing
+    high=volume.origin+(np.array([s.stop for s in selection][::-1])-.5)*volume.spacing
+    start=np.floor((low-source.origin)/source.spacing+.5+1e-8).astype(int)
+    stop=np.ceil((high-source.origin)/source.spacing+.5-1e-8).astype(int)
+    coverage=volume.refinement_crop or volume.crop
+    crop=tuple((max(a,int(c)),min(b,int(d))) for (a,b),c,d in zip(coverage,start,stop))
+    if any(a>=b for a,b in crop):return volume
+    target=next((o for o in source.level_options(budget_mib,crop)
+                 if o['fits'] and np.all(np.asarray(o['spacing'])<=volume.spacing*(1+1e-8))
+                 and np.any(np.asarray(o['spacing'])<volume.spacing*(1-1e-8))),None)
+    if target is None:return volume
+    _check_cancel(cancel)
+    finer=source.preview(budget_mib,cancel,crop,target['level'],cache=cache,contrast=volume.contrast)
+    _check_cancel(cancel)
+    finer.crop=volume.crop;finer.requested_level=volume.requested_level
+    finer.refined_from=volume.level
+    finer.refinement_crop=crop
+    finer.refinement_spacing=tuple(volume.spacing)
+    return finer

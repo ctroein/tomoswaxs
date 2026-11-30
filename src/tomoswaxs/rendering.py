@@ -28,6 +28,9 @@ def reinitialise_graphics(window):
     Run on the rendering thread. Keep the VTK scene and OpenGL context; this is
     intended for lost GPU contents, rather than a destroyed graphics context.
     """
+    # An unused viewer has no uploaded resources to recover. Rebuilding its
+    # EGL resources before its first render can crash VTK's image-actor path.
+    if window.GetNeverRendered():return
     import vtk
     errors=[]
     @vtk.calldata_type(vtk.VTK_STRING)

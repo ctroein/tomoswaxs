@@ -40,8 +40,8 @@ default is no longer an outstanding task.
 
 - Camera angle, slider and Play/Pause are in the viewing toolbar. Acquired
   beam position and sample rotation are selected in SAXS measurements.
-- Camera orbiting follows the visible crop centre, preserving direction and
-  distance when cropping. Default camera fits that cropped region.
+- Cropping updates the orbit pivot while leaving camera framing unchanged.
+  Default camera recentres and fits the crop. Equipment views use upright orbit.
 - Expandable sections show disclosure triangles; measurement details explain
   Y recorded at scan start.
 - Colour mapping bounds are always visible with a Reset button.

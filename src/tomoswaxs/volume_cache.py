@@ -16,6 +16,12 @@ class DecodedChunkCache:
         self.limit=0
         self.nbytes=0
         self.epoch=0
+        self._pool=None
+
+    def close(self):
+        with self._lock:
+            pool,self._pool=self._pool,None
+        if pool is not None:pool.shutdown(wait=False,cancel_futures=True)
 
     def resize(self, limit):
         with self._lock:
@@ -49,7 +55,7 @@ class DecodedChunkCache:
             self.nbytes+=value.nbytes
             self._evict()
 
-    def read(self, data, selection, identity, cancel, working_bytes):
+    def read(self, data, selection, identity, cancel, working_bytes, *, graph=None):
         """Assemble selected voxels; only a bounded number of blocks are in flight.
 
         Use public Dask block access, preserving ngff-zarr's reader and geometry.
@@ -72,11 +78,12 @@ class DecodedChunkCache:
             key=(identity,index)
             value=self.get(key,epoch)
             if value is None:
-                task=tasks[tuple(i-a for i,a in zip(index,starts))]
+                task=tasks[tuple(i-a for i,a in zip(index,starts))] if graph is None else None
                 # Cull once per block from the already optimized region graph,
                 # rather than optimizing the entire source pyramid per miss.
-                graph,_=cull(task.dask,[task.key])
-                value=dask.get(graph,task.key)
+                task_key=task.key if task is not None else (data.name,*index)
+                block_graph,_=cull(task.dask if task is not None else graph,[task_key])
+                value=dask.get(block_graph,task_key)
                 self.put(key,value,epoch)
             check()
             return index,value
@@ -105,25 +112,27 @@ class DecodedChunkCache:
         if not missing:return result
         starts=tuple(min(i[a] for i in missing) for a in range(data.ndim))
         stops=tuple(max(i[a] for i in missing)+1 for a in range(data.ndim))
-        tasks=data.blocks[tuple(slice(a,b) for a,b in zip(starts,stops))].to_delayed()
+        tasks=(data.blocks[tuple(slice(a,b) for a,b in zip(starts,stops))].to_delayed() if graph is None else None)
         chunk_bytes=int(np.prod(data.chunksize))*data.dtype.itemsize
         workers=min(4,max(1,int(working_bytes)//max(1,chunk_bytes)))
         jobs=iter(missing)
-        with ThreadPoolExecutor(max_workers=workers,thread_name_prefix='volume-chunk') as pool:
-            pending=set()
-            try:
-                for _ in range(workers):
+        with self._lock:
+            if self._pool is None:self._pool=ThreadPoolExecutor(max_workers=4,thread_name_prefix='volume-chunk')
+            pool=self._pool
+        pending=set()
+        try:
+            for _ in range(workers):
+                index=next(jobs,None)
+                if index is not None:pending.add(pool.submit(fetch,index))
+            while pending:
+                check()
+                done,pending=wait(pending,return_when=FIRST_COMPLETED)
+                for future in done:
+                    index,value=future.result()
+                    copy(index,value)
                     index=next(jobs,None)
                     if index is not None:pending.add(pool.submit(fetch,index))
-                while pending:
-                    check()
-                    done,pending=wait(pending,return_when=FIRST_COMPLETED)
-                    for future in done:
-                        index,value=future.result()
-                        copy(index,value)
-                        index=next(jobs,None)
-                        if index is not None:pending.add(pool.submit(fetch,index))
-                check()
-            finally:
-                for future in pending:future.cancel()
+            check()
+        finally:
+            for future in pending:future.cancel()
         return result

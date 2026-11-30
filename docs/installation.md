@@ -123,7 +123,7 @@ and the local login-service setup.
 ## Optional ForMAX model
 
 With a published model release configured, TomoSWAXS downloads its mesh bundle
-when Sample area or Whole beamline is first requested. It stores and verifies
+when Sample surroundings or Endstation is first requested. It stores and verifies
 the files on the application host under
 `$XDG_DATA_HOME/tomoswaxs/beamline-models/formax/<version>` (default:
 `~/.local/share/tomoswaxs/beamline-models/formax/<version>`).

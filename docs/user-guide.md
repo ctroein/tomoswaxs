@@ -2,10 +2,10 @@
 
 TomoSWAXS lets you explore a sample’s 3D CT image alongside its SAXS measurements.
 
-The **Beamline** menu selects one of three levels. **Sample**, the default,
-shows the CT sample and its measured beam. **Sample area** adds nearby detectors,
-a short tube section and a schematic motor stack. **Whole beamline** shows the
-complete assembly. Selecting a level fits the camera to it; drag to look around
+The **Scene** menu selects one of three levels. **Sample**, the default,
+shows the CT sample and its measured beam. **Sample surroundings** adds nearby detectors,
+a short tube section and a schematic motor stack. **Endstation** shows the
+complete endstation model. Selecting a level fits the camera to it; drag to look around
 and scroll to zoom. The selected level stays fixed as you navigate.
 The sample position and motor stack are provisional while we await the
 motor-stage CAD. **Component labels** switches machinery labels on and off.
@@ -56,7 +56,9 @@ work begun this way, choose **Project → New project → Include current sample
 
 The **µCT volume** panel shows the sample, with a beam when SAXS data are attached.
 Click and drag to turn the view, scroll to zoom, and hold Shift while dragging
-to pan. Ctrl-drag rolls the view; Shift+Ctrl-drag zooms. These gestures change
+to pan. Ctrl-drag rolls the sample view; Shift+Ctrl-drag zooms. With beamline
+equipment visible, orbiting keeps laboratory Y upright and stops before flipping
+over. These gestures change
 your viewpoint. Turning the view or playing camera rotation keeps the selected
 scattering measurement.
 
@@ -190,18 +192,41 @@ Switching units preserves the crop.
 The end index is exclusive: X from 40 to 120 selects 80 voxels. Use the paired
 slider handles or enable **3D handles** to adjust the box in the volume view.
 
-Enable **Auto detail** in Crop to concentrate the loaded data on the current
-view. Zooming in can then reveal finer OME-Zarr levels. Manual Crop remains the
+Choose **Auto detail** under **OME-Zarr level** to concentrate the loaded data on
+the current view. Zooming in can then reveal finer OME-Zarr levels. Manual Crop remains the
 outer boundary. Existing detail stays visible during movement; newly exposed
 regions load progressively from coarse to fine.
 
-**Depth** controls the thickness shown around the camera's focal point. Move
+**Depth** controls the slab thickness at either a fixed OME-Zarr level or with
+Auto detail. With Auto detail, the slab also determines the region used to load
+finer data. Move
 left for a thinner region; the thickness in µm follows zoom. **Full** includes
-the entire manual crop along the viewing direction. While orbiting, a thin
+the entire manual crop along the viewing direction. At Full depth, Depth centre
+moves the 2D centre plane, with its controls available while that panel is visible.
+**Depth centre** runs from the near edge (−100%) to the far edge (+100%) of
+the XYZ crop along the viewing direction. The reset button returns to its
+midpoint, 0%. Empty space inside the crop remains part of this range.
+The eye button opens or closes **Centre plane** beside the volume.
+While orbiting, a thin
 region turns with the camera and reveals different sections through its centre.
 Use **Freeze region** to hold the current region on the sample and examine that
 same material from other directions. **Unfreeze region** resumes following the
 camera. Panning moves the viewing centre.
+
+Open **View → Tabs → Centre plane** for a 2D section through the middle of
+the slab. Dock it beside the volume or open it in a separate window using its
+tab icon. The section follows the slab's position and orientation. Freeze region
+holds both on the sample. Changing Depth changes the slab thickness while
+keeping its centre plane. The section reads OME-Zarr independently, selecting
+its resolution from its own zoom and panel size. Its tab shows the source level;
+L0 is full resolution. While finer data loads, a preview of the requested plane
+appears from the volume already in memory, or from a coarse OME-Zarr level. The
+tab marks this as a preview. It shares the volume's colour mapping and interpolates
+between voxels for oblique planes. Scroll to zoom from fit-to-panel up to four
+screen pixels per finest-level voxel. Fit follows changes in panel size and section pixel count; a zoomed view
+keeps its pixel scale. Fine detail is retained during panning; newly exposed
+areas load as needed. When zoomed in, drag with the left or middle mouse button
+to pan. Zooming back out to fit recentres the section.
 
 **Resolution** chooses how much image detail to load. OME-Zarr images can contain
 several resolutions: level 0 is full resolution, and higher levels contain
@@ -215,10 +240,13 @@ arrays during loading. **Loaded**
 reports the resolution actually being displayed, including any further
 subsampling needed to fit the limit.
 
-Changing resolution preserves the crop’s physical region. Changing the crop
-centres camera rotation on the cropped region while keeping the viewing
-direction and zoom. The project remembers crop and resolution choices per sample.
-Auto detail, depth and a frozen region are also remembered with the sample.
+Changing resolution preserves the crop’s physical region. Cropping and depth
+changes keep the camera still. Rotation uses the centre of the crop intersected
+with the depth slab. At Full depth it uses the crop centre; without cropping,
+that is the centre of the volume. If a frozen slab lies outside the crop,
+rotation uses the crop centre. Panning changes the framing.
+Choose **Saved views → Default camera** to recentre and fit the crop. The project
+remembers crop, resolution, Auto detail, depth and frozen-region settings per sample.
 
 ## Open and import CT volumes
 
@@ -326,6 +354,7 @@ its panels. Keep the main application window open while using these windows.
 **View → Reinitialise rendering** rebuilds graphics resources from the loaded
 data. Use it if the volume disappears or drawing becomes corrupted, for example
 after hibernation. It preserves the camera, sample selection and viewing settings.
+Reloading the GUI in the browser also reinitialises rendering.
 
 The **Settings** gear provides color theme, text size, plot font size, the voxel array limit and
 **Remember panel layout and sizes**. This remembers splitter proportions as well
@@ -346,11 +375,9 @@ one, remain unchanged. Nonfinite values are retained conservatively.
 
 The bounds found at the initial Auto level are mapped to full-resolution image
 coordinates, retaining that level's interpolation margin. Auto then loads the
-finest stored level that fits those bounds within its array budget. Each newly
-loaded array is checked again, and refinement continues while a finer stored
-level fits the retained region. It stops at the finest available resolution or
-when the finer levels exceed the limit. Auto detail uses its existing reservation
-for a retained overview. Fully transparent arrays stop refinement.
+finest stored level that fits those bounds within its array budget, making at
+most one refinement read. Auto detail uses its existing reservation for a
+retained overview. Fully transparent arrays stop refinement.
 
 Changing the colour mapping reconsiders the original coverage at the base
 resolution, so previously excluded material can return. The manual crop and
@@ -361,10 +388,7 @@ refined box requests fresh data when the new target is finer than the original
 coarse check.
 
 The Auto selector reports its base level. **Rendered** gives the actual array
-dimensions, source level and size sent to VTK. A note identifies the original
-level and number of completed refinement passes. Hover the summary or note to
-see the level sequence and why refinement stopped. A refinement read
-can temporarily overlap the previous array in memory, and decoding caches and
+dimensions, source level and size sent to VTK. A refinement read can temporarily overlap the previous array in memory, and decoding caches and
 VTK allocations are additional to the array budget.
 
 ### Red–cyan 3D glasses

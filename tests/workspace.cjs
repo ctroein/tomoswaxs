@@ -6,7 +6,7 @@ module.exports=function checkWorkspace(){
   assert.equal(validLayout(layout),true);
   assert.equal(layout.grid.root.data[0].data[0].size,396);
   assert.equal(layout.grid.root.data[0].data[1].data[0].size,420);
-  assert.deepEqual(Object.keys(layout.panels),['volume','iq','cake','crop','saxs']);
+  assert.deepEqual(Object.keys(layout.panels),['volume','iq','cake','crop','saxs','slice']);
   const controls=layout.grid.root.data[1];
   assert.equal(controls.type,'branch');
   assert.deepEqual(controls.data.map(group=>group.data.views),[['crop'],['saxs']]);
@@ -15,6 +15,7 @@ module.exports=function checkWorkspace(){
   placeSaxsBelowResolution(older);
   assert.deepEqual(older.grid.root.data[1].data.map(n=>n.data.views),[['crop'],['saxs']]);
   const legacy=JSON.parse(JSON.stringify(layout));legacy.nimControlsVersion=2;
+  legacy.panels.slice.title='Slab centre plane';
   legacy.panels.resolution={id:'resolution',title:'Resolution',contentComponent:'DockPanel',params:{templateName:'nim_resolution'}};
   const side=legacy.grid.root.data[1];side.data[0].size=192;
   side.data.splice(1,0,{type:'leaf',size:192,data:{id:'old-resolution',views:['resolution'],activeView:'resolution'}});
@@ -22,6 +23,7 @@ module.exports=function checkWorkspace(){
   const migrated=mainWindowLayout(legacy);
   assert.equal(validLayout(migrated),true);
   assert.equal(migrated.panels.resolution,undefined);
+  assert.equal(migrated.panels.slice.title,'Centre plane','Stored layouts adopt the current panel name');
   assert.equal(migrated.grid.root.data[1].data[0].size,384);
   assert.equal(migrated.nimControlsVersion,3);
   const onlyResolution=JSON.parse(JSON.stringify(legacy));
@@ -56,7 +58,7 @@ module.exports=function checkWorkspace(){
   assert.deepEqual(sizeLayout(layout,2000,1000),resized,'Old pixel layouts migrate with the same proportions');
   assert.equal(layout.grid.width,1200,'Conversion does not modify the source');
   const allDetached={grid:{width:1200,height:600,orientation:'HORIZONTAL',root:{type:'branch',data:[]}},panels:layout.panels,popoutGroups:[{url:'javascript:bad'}]};
-  assert.equal(mainWindowLayout(allDetached).grid.root.data.length,5);
+  assert.equal(mainWindowLayout(allDetached).grid.root.data.length,6);
   const {save,load}=require('../src/tomoswaxs/assets/preferences.js');
   let encoded;
   const storage={setItem:(_,value)=>{encoded=value;},getItem:()=>encoded};
@@ -80,16 +82,16 @@ module.exports=function checkWorkspace(){
     assert.ok(restored,`Workspace initializes when scripts load as ${order}`);
     assert.equal(validLayout(restored),true);
     assert.equal(values.workspace_ready,true);
-    assert.deepEqual(Array.from(values.workspace_tabs),['volume','iq','cake','crop','saxs']);
+    assert.deepEqual(Array.from(values.workspace_tabs),['volume','iq','cake','crop','saxs','slice']);
     window.nimWorkspace.toggle('cake');
     assert.deepEqual(actions.pop(),['close','cake']);
-    assert.deepEqual(Array.from(values.workspace_tabs),['volume','iq','crop','saxs']);
+    assert.deepEqual(Array.from(values.workspace_tabs),['volume','iq','crop','saxs','slice']);
     window.nimWorkspace.toggle('cake');
     assert.deepEqual(actions.pop(),['open','cake']);
     window.nimWorkspace.removed('iq');
-    assert.deepEqual(Array.from(values.workspace_tabs),['volume','crop','saxs','cake']);
+    assert.deepEqual(Array.from(values.workspace_tabs),['volume','crop','saxs','slice','cake']);
     window.nimWorkspace.changed(grouped);
-    assert.deepEqual(Array.from(values.workspace_tabs),['volume','iq','cake','crop','saxs']);
+    assert.deepEqual(Array.from(values.workspace_tabs),['volume','iq','cake','crop','saxs','slice']);
     assert.equal(document.documentElement.dataset.theme,'light');
     element.clientWidth=0;element.clientHeight=0;
     const previous=restored;

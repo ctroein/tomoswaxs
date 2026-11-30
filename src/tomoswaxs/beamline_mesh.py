@@ -51,6 +51,7 @@ class CadBeamlineModel(BeamlineModel):
                                     ('SAXS detector',(0,0,450),(155,162,35))]:
                 self.box(name,point,size,(.43,.51,.58));self.area_parts.add(name)
         for label in manifest.get('labels',[]):
+            if label['text'].casefold().startswith('flight tube'):continue
             point=(self.placement@np.r_[label['position_cad_mm'],1])[:3]
             scope='context' if label['text'] in ('WAXS detector','SAXS detector') else 'station'
             self.label(label['text'],point,scope,offset=label.get('offset_px',(12,8)))

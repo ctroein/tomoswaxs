@@ -38,8 +38,7 @@ class BeamlineModel:
         self.cylinder('BCU exit',(0,0,-420),45,200,steel,axis='z')
         for text,point in [('BCU II',(-210,190,-720)),('Experimental table',(-430,-430,-150)),
                            ('Detector gantry',(650,820,510)),('Tomography microscope',(570,210,140)),
-                           ('WAXS detector',(-240,180,260)),('SAXS detector',(160,150,1900)),
-                           ('Flight tube (continues)',(450,150,2290))]:
+                           ('WAXS detector',(-240,180,260)),('SAXS detector',(160,150,1900))]:
             self.label(text,point,'context' if text in ('WAXS detector','SAXS detector') else 'station')
         for name in ('swaxs_y','swaxs_x','tomo_ry','tomo_xf','tomo_zf'):
             self.label(name,self.parts[name].GetCenter(),'stack',offset=(130,8))
@@ -149,6 +148,7 @@ class BeamlineContext:
         else:
             self.beamline=BeamlineModel(self.renderer)
         self._beamline_was_visible=False;self._beamline_scope='sample'
+        self._beamline_transition=False
         self.init_beamline_download()
         self.server.controller.trigger('nim_beamline_level')(self.select_beamline_level)
         self.server.controller.trigger('nim_beamline_camera')(self.beamline_camera)
@@ -165,7 +165,7 @@ class BeamlineContext:
         if disabling:self.zoom_out_limit=self._beamline_sample_zoom
         self.sync_beamline()
         self.sync_beam_geometry()
-        if not self._applying_pose:
+        if not self._applying_pose and not self._beamline_transition:
             self.reset_clipping_range();self.view.update();self.schedule_project_save()
 
     def sync_beamline(self,*_):
@@ -176,30 +176,36 @@ class BeamlineContext:
     def select_beamline_level(self,level):
         if level not in ('sample','area','station') or self.state.volume_loading:return
         if self.request_beamline_model(level,fit_camera=True):return
-        self.state.beamline_level=level
-        self.update_beamline()
-        if level=='sample':
-            self.reset_camera()
-        else:
-            self._beamline_scope=level
-            camera=self.renderer.GetActiveCamera();camera.SetParallelProjection(False)
-            direction=np.array([-1.3,.8,-1.6])
-            direction/=np.linalg.norm(direction)
-            centre=np.array(self.beamline.bounds).reshape(3,2).mean(axis=1)
-            camera.SetViewAngle(30);camera.SetViewUp(0,1,0);camera.SetFocalPoint(*centre)
-            bounds=np.asarray(self.beamline.bounds).reshape(3,2)
-            corners=np.array(np.meshgrid(*bounds,indexing='ij')).reshape(3,-1).T-centre
-            right=np.cross([0,1,0],direction);right/=np.linalg.norm(right)
-            up=np.cross(direction,right)
-            tangent=math.tan(math.radians(15))
-            depth=corners@direction
-            distance=1.1*max(np.max(depth+abs(corners@up)/tangent),
-                             np.max(depth+abs(corners@right)/(tangent*self.renderer.GetTiledAspectRatio())))
-            camera.SetPosition(*(centre+direction*distance))
-            camera.OrthogonalizeViewUp()
-            self.zoom_out_limit=max(16000.,self.camera_view_span()*4)
-            self._zoom_camera=(camera.GetViewAngle(),camera.GetDistance())
-            self.reset_clipping_range();self.sync_camera_angle();self.view.update()
+        self._beamline_transition=True
+        try:
+            with self.state:
+                self.state.beamline_level=level
+                self.update_beamline()
+                if level=='sample':
+                    self.reset_camera(render=False)
+                else:
+                    self._beamline_scope=level
+                    camera=self.renderer.GetActiveCamera();camera.SetParallelProjection(False)
+                    direction=np.array([-1.3,.8,-1.6])
+                    direction/=np.linalg.norm(direction)
+                    centre=np.array(self.beamline.bounds).reshape(3,2).mean(axis=1)
+                    camera.SetViewAngle(30);camera.SetViewUp(0,1,0);camera.SetFocalPoint(*centre)
+                    bounds=np.asarray(self.beamline.bounds).reshape(3,2)
+                    corners=np.array(np.meshgrid(*bounds,indexing='ij')).reshape(3,-1).T-centre
+                    right=np.cross([0,1,0],direction);right/=np.linalg.norm(right)
+                    up=np.cross(direction,right)
+                    tangent=math.tan(math.radians(15))
+                    depth=corners@direction
+                    distance=1.1*max(np.max(depth+abs(corners@up)/tangent),
+                                     np.max(depth+abs(corners@right)/(tangent*self.renderer.GetTiledAspectRatio())))
+                    camera.SetPosition(*(centre+direction*distance))
+                    camera.OrthogonalizeViewUp()
+                    self.zoom_out_limit=max(16000.,self.camera_view_span()*4)
+                    self._zoom_camera=(camera.GetViewAngle(),camera.GetDistance())
+                    self.reset_clipping_range();self.sync_camera_angle()
+        finally:
+            self._beamline_transition=False
+        self.view.update()
         self.schedule_project_save()
 
     def beamline_camera(self,preset):

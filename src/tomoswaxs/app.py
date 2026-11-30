@@ -98,9 +98,20 @@ class Demo(BeamlineDownloads, BeamlineContext, CameraControls, SaxsWorkflow, Vol
         self.server.controller.on_server_ready.add(self.view.update)
         self.server.controller.on_server_ready.add(self.restore_saxs)
         self.server.controller.on_server_ready.add(self.refresh_content_mapping)
+        self.server.controller.on_client_connected.add(self.render_client_connected)
         self.server.controller.on_server_exited.add(self.persist_active)
         self.update_scene()
         self.update_plots()
+
+    def render_client_connected(self,**_):
+        # Trame's lifecycle dispatcher calls synchronous handlers.
+        return asyncio.create_task(self.reinitialise_on_connect())
+
+    async def reinitialise_on_connect(self,**_):
+        # Browser reloads reconnect to the retained server-side VTK scene.
+        while self.state.volume_loading:
+            await asyncio.sleep(.05)
+        await self.reinitialise_rendering()
 
     async def reinitialise_rendering(self,**_):
         if self.state.render_reinitialising or self.state.volume_loading:return
@@ -109,7 +120,9 @@ class Demo(BeamlineDownloads, BeamlineContext, CameraControls, SaxsWorkflow, Vol
         try:
             await asyncio.sleep(0)
             reinitialise_graphics(self.window)
+            reinitialise_graphics(self.slice_window)
             self.view.update()
+            self.slice_view.update()
         except Exception as error:
             logging.getLogger(__name__).exception('Could not reinitialise rendering')
             self.state.render_reinitialise_error=f'Could not reinitialise rendering: {error}'
@@ -414,7 +427,9 @@ class Demo(BeamlineDownloads, BeamlineContext, CameraControls, SaxsWorkflow, Vol
         self.window.AddRenderer(self.renderer)
         interactor = vtk.vtkRenderWindowInteractor()
         interactor.SetRenderWindow(self.window)
-        interactor.SetInteractorStyle(vtk.vtkInteractorStyleTrackballCamera())
+        self.camera_style=vtk.vtkInteractorStyleTrackballCamera()
+        self.camera_style.AddObserver(vtk.vtkCommand.MouseMoveEvent,self.camera_mouse_move)
+        interactor.SetInteractorStyle(self.camera_style)
         interactor.Initialize()
         self.interactor = interactor
         self.build_crop_widget()
@@ -449,7 +464,7 @@ class Demo(BeamlineDownloads, BeamlineContext, CameraControls, SaxsWorkflow, Vol
         if self.state.beamline_visible:boxes.append(self.beamline.bounds)
         return tuple((min if i%2==0 else max)(bounds[i] for bounds in boxes) for i in range(6))
 
-    def reset_camera(self, beam_view=False):
+    def reset_camera(self, beam_view=False, *, render=True):
         self._beamline_scope='sample'
         cam = self.renderer.GetActiveCamera()
         cam.SetParallelProjection(bool(beam_view))
@@ -476,7 +491,6 @@ class Demo(BeamlineDownloads, BeamlineContext, CameraControls, SaxsWorkflow, Vol
             horizontal=math.atan(math.tan(vertical)*aspect)
             distance=padding*radius/math.sin(min(vertical,horizontal))
         cam.SetPosition(*(centre+normal*distance))
-        self._camera_crop_key=tuple(centre)
         self.zoom_out_limit = 4*self.camera_view_span()
         if self.state.beamline_visible:
             self._beamline_sample_zoom=self.zoom_out_limit
@@ -484,7 +498,7 @@ class Demo(BeamlineDownloads, BeamlineContext, CameraControls, SaxsWorkflow, Vol
         self._zoom_camera = (cam.GetViewAngle(),cam.GetDistance())
         self.reset_clipping_range()
         self.sync_camera_angle()
-        if hasattr(self,'view'):
+        if render and hasattr(self,'view'):
             self.view.update()
 
     def camera_view_span(self):
@@ -563,7 +577,6 @@ class Demo(BeamlineDownloads, BeamlineContext, CameraControls, SaxsWorkflow, Vol
             for column in range(4):
                 matrix.SetElement(row,column,float(transform[row,column]))
         self.sample.SetUserMatrix(matrix)
-        if not self.state.detail_enabled:self.focus_visible_crop()
         self.sync_beam_geometry(p)
         self.update_beam_colors()
         self.update_crop_widget()

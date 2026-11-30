@@ -41,7 +41,7 @@ class VolumeViewing(AutoDetail):
         self._crop_dragging=False
         self.init_auto_detail()
         self.state.update(crop_revision=0,crop_bounds=[],render_options=[],render_level='auto',
-            render_loaded='',render_display='',render_refinement='',render_refinement_detail='',render_target='',render_error='',render_loading=False,
+            render_loaded='',render_display='',render_target='',render_error='',render_loading=False,
             crop_handles=False,crop_notice='',crop_units='voxel',crop_origin_um=[0.,0.,0.],crop_spacing_um=[1.,1.,1.])
         self.state.client_only('crop_draft_x','crop_draft_y','crop_draft_z','crop_notice','crop_units')
         self.sync_volume_controls()
@@ -59,7 +59,7 @@ class VolumeViewing(AutoDetail):
     def cancel_volume_render(self):
         self.cancel_render_load()
         if self.state.detail_enabled:
-            self.reset_auto_detail()
+            self.stop_detail_loading()
             self.receive_volume_view(dict(crop=self.state.crop_bounds,level=self.state.render_level,
                 limit=self.state.volume_preview_mib),self.state.sample_context)
             return
@@ -73,6 +73,7 @@ class VolumeViewing(AutoDetail):
         self.state.flush()
 
     def sync_volume_controls(self, volume=None):
+        if hasattr(self,'_slice_task'):self.cancel_slab_read()
         self.cancel_render_load()
         self.reset_auto_detail()
         self.render_source=volume.source if volume is not None else self._empty_source
@@ -108,6 +109,7 @@ class VolumeViewing(AutoDetail):
         options=self.render_source.level_options(float(self.state.volume_preview_mib),crop)
         automatic=next((o['level'] for o in options if o['fits']),len(options)-1)
         items=[dict(value='auto',label=f'Auto (base L{automatic})',disabled=False)]
+        items.append(dict(value='detail',label='Auto detail',disabled=False))
         for item in options:
             dimensions='×'.join(map(str,item['shape'][::-1]))
             spacing=' × '.join(f'{s*1000:g}' for s in item['spacing'])
@@ -123,21 +125,14 @@ class VolumeViewing(AutoDetail):
         # Keep loaded-array metadata for diagnostics; the panel describes only
         # the actual VTK input, which can omit transparent outer planes.
         self.state.render_loaded=f'{dimensions} L{volume.level} voxels, {size_text(volume.values.nbytes)}'
-        refined=getattr(volume,'refined_from',None)
-        history=getattr(volume,'refinement_history',())
-        passes=max(1,len(history)-1)
-        self.state.render_refinement=(f'Refined from L{refined} in {passes} '+('pass.' if passes==1 else 'passes.')) if refined is not None else ''
-        path=' → '.join(f'L{level}'+(f' (subsampled ×{stride})' if stride>1 else '') for level,stride in history)
-        reason={'finest':'Finest stored resolution reached.',
-                'limit':'Finer levels exceed the voxel array limit.',
-                'empty':'No visible voxels at this colour mapping.'}.get(getattr(volume,'refinement_stop',''),'')
-        self.state.render_refinement_detail=' '.join(part for part in (path+'.' if path else '',reason) if part)
         name=source_name(self.render_source.path) if self.render_source.path else 'Sample'
         self.state.volume_summary=f'{name}: {dimensions} voxels, {size_text(volume.values.nbytes)}'
 
     def volume_view_state(self):
         result=dict(crop=[list(pair) for pair in self._render_spec['crop']],level=self._render_spec['level'])
-        if self.state.detail_enabled:result['auto_detail']=self.auto_detail_state()
+        if (self.state.detail_enabled or self.state.detail_depth!=100 or self.state.detail_position!=0
+                or self._detail_frozen is not None):
+            result['auto_detail']=self.auto_detail_state()
         return result
 
     def receive_volume_view(self, spec, context=None):
@@ -148,6 +143,8 @@ class VolumeViewing(AutoDetail):
         try:
             crop=self.render_source.crop_bounds(spec['crop'])
             level=spec.get('level','auto')
+            enabled=bool(spec.get('detail_enabled',self.state.detail_enabled))
+            if enabled:level='auto'
             level='auto' if level=='auto' else int(level)
             budget=float(spec['limit'])
             options=self.render_source.level_options(budget,crop)
@@ -157,11 +154,11 @@ class VolumeViewing(AutoDetail):
             if level!='auto' and not options[level]['fits']:
                 notice=f'Level {level} exceeds the voxel array size limit for this crop. Switched to Auto.'
                 level='auto'
-            self.state.update(volume_preview_mib=budget,render_level=str(level),render_error=notice)
+            if not enabled and (self.state.detail_enabled or self._detail_plan is not None):self.stop_detail_loading()
+            self.state.update(detail_enabled=enabled,volume_preview_mib=budget,render_level=str(level),render_error=notice)
             self.publish_crop(dict(crop=crop,level=level),drafts=False)
             self.refresh_level_options(crop,level)
             self.set_crop_planes(crop)
-            if self.state.detail_enabled:self.focus_visible_crop(crop)
             self.update_crop_widget(crop=crop)
             if self.state.detail_enabled:
                 self.cancel_render_load()
@@ -272,7 +269,6 @@ class VolumeViewing(AutoDetail):
         self.mapper.SetCroppingRegionPlanes(*self.crop_world_bounds(crop))
         self.mapper.SetCroppingRegionFlagsToSubVolume()
         self.mapper.CroppingOn()
-        if not self.state.detail_enabled:self.focus_visible_crop(crop)
 
     def build_crop_widget(self):
         self.crop_rep=vtk.vtkBoxRepresentation()

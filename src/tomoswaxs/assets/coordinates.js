@@ -54,7 +54,7 @@
     const value=angle();
     if(dirty && value!==null)window.nimUpdates.submit('camera',{angle:value,finished},urgent);
   }
-  function finish() {clearTimeout(finishTimer);submit(true,true);}
+  function finish() {clearTimeout(finishTimer);if(!state.get('rotation_playing'))submit(true,true);}
   const rotation=createRotation({
     getSettings:()=>({frequency:Number(state.get('rotation_fps')),step:Number(state.get('rotation_step'))}),
     getAngle:()=>angle() ?? Number(state.get('camera_angle')),
@@ -97,7 +97,7 @@
     dirty=true;
     if(angle()===null){clearTimeout(finishTimer);return;}
     synchronising=true;state.set('draft_camera_angle',angle());synchronising=false;
-    submit(!!state.get('rotation_playing'));
+    submit(false);
     clearTimeout(finishTimer);
     if(!activeRange && !state.get('rotation_playing'))finishTimer=setTimeout(finish,150);
   });

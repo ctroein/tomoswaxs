@@ -28,7 +28,8 @@ class BeamlineDownloadChecks(unittest.IsolatedAsyncioTestCase):
         self.manifest=self.root/'model.json'
         self.manifest.write_text(json.dumps(dict(version=1,units='millimeter',geometry='geometry.vtp',
                              sample_area_geometry='geometry.vtp',sample_position_cad_mm=[0,0,0],
-                             cad_to_lab_rotation=[[1,0,0],[0,1,0],[0,0,1]],labels=[])))
+                             cad_to_lab_rotation=[[1,0,0],[0,1,0],[0,0,1]],
+                             labels=[dict(text='Flight tube',position_cad_mm=[0,0,100])])))
 
     def app(self):
         app=Demo(get_server('download-'+uuid.uuid4().hex,client_type='vue3'))
@@ -42,8 +43,16 @@ class BeamlineDownloadChecks(unittest.IsolatedAsyncioTestCase):
             app.select_beamline_level('area')
             self.assertTrue(app.state.beamline_model_loading)
             self.assertEqual(app.state.beamline_level,'sample')
-            await app._beamline_download_task
+            frames=[]
+            def record(*_,**__):
+                camera=app.renderer.GetActiveCamera()
+                frames.append((camera.GetPosition(),camera.GetFocalPoint()))
+            with patch.object(app.view,'update',side_effect=record):await app._beamline_download_task
+            camera=app.renderer.GetActiveCamera()
+            self.assertTrue(frames)
+            self.assertTrue(all(frame==(camera.GetPosition(),camera.GetFocalPoint()) for frame in frames))
             self.assertIsInstance(app.beamline,CadBeamlineModel)
+            self.assertFalse(any(actor.GetCaption()=='Flight tube' for actor,_ in app.beamline.labels))
             self.assertEqual(app.state.beamline_level,'area')
             self.assertFalse(app.state.show_beamline_download)
             self.assertFalse(app.state.beamline_model_loading)

@@ -20,6 +20,8 @@ class DockWorkspace:
                                 raw_attrs=['@pointerdown.stop','@mousedown.stop','@click.stop','@keydown.stop']):
                     html.Input(type='checkbox',v_model=('log_iq',),disabled=('!has_sample',),raw_attrs=['aria-label="Log intensity"'])
                     html.Span('Log I')
+                html.Span("{{ slice_level >= 0 ? 'L' + slice_level + (slice_preview ? ' preview' : '') : (slice_loading ? 'Loading…' : '') }}",
+                          v_if=("$attrs.params.api.id === 'slice'",),classes='nim-tab-control',title=("slice_loading ? 'Loading L' + slice_target_level : 'Centre-plane source resolution'",))
                 self.volume_help()
                 with html.Button(classes=("'nim-tab-action' + (workspace_detached.includes($attrs.params.api.id) ? ' is-detached' : '')",),
                         click='window.nimWorkspace.popout($attrs.params)',
@@ -34,7 +36,7 @@ class DockWorkspace:
         with DivLayout(app.server, 'nim_volume') as layout:
             layout.root.style = 'width:100%;height:100%;position:relative;'
             with html.Div(id='volume-interaction',v_show=('has_sample || beamline_visible',),style=("'width:100%;height:100%;position:relative;pointer-events:' + (volume_loading ? 'none' : 'auto')",)):
-                app.view = vtk_widgets.VtkRemoteView(app.window,interactive_ratio=1,interactive_quality=75,still_quality=95,
+                app.view = vtk_widgets.VtkRemoteView(app.window,ref='volumeView',interactive_ratio=1,interactive_quality=75,still_quality=95,
                     interactor_events=('camera_events',['EndAnimation']),EndAnimation=app.camera_rendered,
                     style='width:100%;height:100%')
                 html.Span('ForMAX',v_if=('beamline_visible',),classes='beamline-caption')
@@ -44,6 +46,13 @@ class DockWorkspace:
         with DivLayout(app.server, 'nim_cake') as layout:
             layout.root.classes = 'dock-panel'
             app.cake = self.plot('cake')
+        app.init_slab_slice()
+        with DivLayout(app.server,'nim_slice') as layout:
+            layout.root.style='width:100%;height:100%;position:relative;'
+            layout.root.classes='slab-slice-view'
+            app.slice_view=vtk_widgets.VtkRemoteView(app.slice_window,ref='sliceView',interactive_ratio=1,still_quality=95,
+                style='width:100%;height:100%')
+            html.P('{{ slice_error }}',v_if=('slice_error',),role='alert',classes='picker-error')
         self.build_volume_controls()
         build_saxs_panel(app)
 
@@ -56,7 +65,9 @@ class DockWorkspace:
             with html.Div(classes='view-help',raw_attrs=['popover="auto"','role="dialog"','aria-label="View controls"']):
                 html.Strong('View controls')
                 html.P('In the µCT volume viewer, click and drag with the left mouse button to view the sample from other directions. Scroll the mouse wheel to zoom in or out.')
-                html.P('Hold Shift while dragging with the left button to pan, or Ctrl to roll the view. Hold both Shift and Ctrl to zoom. You can also pan with the middle button and zoom with the right button.')
+                html.P('Hold Shift while dragging with the left button to pan. Hold both Shift and Ctrl to zoom. You can also pan with the middle button and zoom with the right button.')
+                html.P('In sample view, hold Ctrl while dragging to roll the view.',v_if=('!beamline_visible',))
+                html.P('With beamline equipment shown, orbiting keeps laboratory Y upright.',v_if=('beamline_visible',))
                 html.P('Hold Alt+Shift and drag with the left button to move the beam.')
                 html.P('The sample rotates about Y; the beam travels along Z, from light to dark.')
 
@@ -66,32 +77,38 @@ class DockWorkspace:
         with DivLayout(app.server,'nim_crop') as layout:
             layout.root.classes='volume-controls-panel'
             with html.Div(classes='detail-controls'):
-                with html.Label(classes='detail-enable'):
-                    html.Input(id='auto-detail',type='checkbox',v_model=('detail_enabled',),
-                               change='window.nimCrop.detail(true,$event.target.checked)',disabled=('!has_volume || volume_loading',))
-                    html.Span('Auto detail')
                 html.Button("{{ detail_frozen ? 'Unfreeze region' : 'Freeze region' }}",
                             id='freeze-region',click='window.nimCrop.freeze()',
-                            disabled=('!detail_enabled || !has_volume || volume_loading',),
+                            disabled=('!has_volume || volume_loading',),
                             raw_attrs=[':aria-pressed="detail_frozen"'])
             with html.Div(classes='detail-depth-row'):
                 html.Label('Depth',raw_attrs=['for="detail-depth"'])
                 html.Input(id='detail-depth',type='range',min=0,max=100,step=1,v_model_number=('detail_depth',),
                            input='window.nimCrop.detail(false,null,$event.target.value)',change='window.nimCrop.detail(true,null,$event.target.value)',
-                           disabled=('!detail_enabled || detail_frozen || !has_volume || volume_loading',),
+                           disabled=('detail_frozen || !has_volume || volume_loading',),
                            title='Thin region to full depth; thickness follows zoom.')
                 html.Span("{{ detail_depth >= 100 ? 'Full' : detail_depth_um }}",classes='detail-depth-value')
+            with html.Div(classes='detail-position-heading'):
+                html.Label('Depth centre',raw_attrs=['for="detail-position"'])
+                html.Span("{{ Number(detail_position_draft).toFixed(1).replace(/\\.0$/, '') + '%' }}",classes='detail-position-value')
+                unavailable='detail_frozen || !has_volume || volume_loading || (detail_depth >= 100 && !slice_visible)'
+                with html.Button(click='window.nimCrop.resetPosition()',disabled=(unavailable,),title='Reset depth centre',raw_attrs=['aria-label="Reset depth centre"']):
+                    quasar.QIcon(name='refresh',size='1.15rem',classes='app-icon',raw_attrs=['aria-hidden="true"'])
+                with html.Button(id='centre-plane-toggle',click="window.nimWorkspace.toggle('slice')",disabled=('!has_volume || volume_loading',),
+                        title=("workspace_tabs.includes('slice') ? 'Close Centre plane' : 'Open Centre plane'",),
+                        raw_attrs=[':aria-label="workspace_tabs.includes(\'slice\') ? \'Close Centre plane\' : \'Open Centre plane\'"',
+                                   ':aria-pressed="workspace_tabs.includes(\'slice\')"']):
+                    quasar.QIcon(name=("workspace_tabs.includes('slice') ? 'visibility' : 'visibility_off'",),size='1.15rem',classes='app-icon',raw_attrs=['aria-hidden="true"'])
+            html.Input(id='detail-position',classes='detail-position-slider',type='range',min=-100,max=100,step=.1,v_model_number=('detail_position_draft',),
+                input='window.nimCrop.position($event.target.value)',change='window.nimCrop.position($event.target.value,true)',
+                disabled=(unavailable,),
+                title='Near (−100%) to far (+100%) crop depth; 0% is halfway.',raw_attrs=['aria-label="Depth centre"'])
             html.P('{{ detail_notice }}',v_if=('detail_notice',),role='status',classes='settings-help')
             with html.Div(classes='crop-units-row'):
                 html.Label('Units',raw_attrs=['for="crop-units"'])
                 with html.Select(id='crop-units',v_model=('crop_units',),title='Image coordinates before sample orientation. End bounds are exclusive.'):
                     html.Option('Voxels',value='voxel');html.Option('µm',value='um')
                 with html.Div(classes='crop-actions'):
-                    with html.Button(click='window.nimCrop.reset()',disabled=('volume_loading || !has_volume',),title='Reset crop',raw_attrs=['aria-label="Reset crop"']):
-                        quasar.QIcon(name='refresh',size='1rem',raw_attrs=['aria-hidden="true"'])
-                    with html.Button(click='window.nimCrop.copy()',disabled=('!has_volume',),title='Copy coordinates',
-                                     raw_attrs=['aria-label="Copy coordinates"']):
-                        quasar.QIcon(name='content_copy',size='1rem',raw_attrs=['aria-hidden="true"'])
                     with html.Label():
                         html.Input(type='checkbox',v_model=('crop_handles',),disabled=('volume_loading || !has_volume',))
                         html.Span(' 3D handles')
@@ -118,23 +135,29 @@ class DockWorkspace:
                                 input=f"window.nimCrop.input('{axis}','{side}',$event)",
                                 change=commit,keydown_enter=commit,__events=[('keydown_enter','keydown.enter.prevent')],disabled=('volume_loading || !has_volume',))
             html.P('{{ crop_notice }}',v_if=('crop_notice',),role='status',classes='settings-help')
-            html.P('{{ render_target }}',classes='settings-help')
+            with html.Div(classes='crop-summary-row'):
+                html.Span('{{ render_target }}',classes='settings-help')
+                with html.Div(classes='crop-actions'):
+                    with html.Button(click='window.nimCrop.reset()',disabled=('volume_loading || !has_volume',),title='Reset crop',raw_attrs=['aria-label="Reset crop"']):
+                        quasar.QIcon(name='refresh',size='1rem',raw_attrs=['aria-hidden="true"'])
+                    with html.Button(click='window.nimCrop.copy()',disabled=('!has_volume',),title='Copy coordinates',
+                                     raw_attrs=['aria-label="Copy coordinates"']):
+                        quasar.QIcon(name='content_copy',size='1rem',raw_attrs=['aria-hidden="true"'])
+
             with html.Div(classes='resolution-choice'):
                 html.Label('OME-Zarr level',raw_attrs=['for="render-level"'])
-                with html.Select(id='render-level',v_model=('render_level',),change='window.nimCrop.submit(true)',disabled=('volume_loading || !has_volume || detail_enabled',),
-                                 title='Level 0 is full resolution. Auto selects a level for the current crop and array size limit.'):
-                    html.Option("{{ detail_enabled && item.value === 'auto' ? 'Auto detail (L' + detail_level + ')' : item.label }}",v_for='item in render_options',key=('item.value',),value=('item.value',),disabled=('item.disabled',))
+                with html.Select(id='render-level',value=("detail_enabled ? 'detail' : render_level",),change='window.nimCrop.level($event.target.value)',disabled=('volume_loading || !has_volume',),
+                                 title='Level 0 is full resolution. Auto selects resolution for the crop; Auto detail follows the current view.'):
+                    html.Option("{{ item.label }}",v_for='item in render_options',key=('item.value',),value=('item.value',),disabled=('item.disabled',))
             with html.Div(classes='resolution-limit'):
                 html.Label('Voxel array limit (MiB)',raw_attrs=['for="render-limit"'])
                 html.Input(id='render-limit',type='number',v_model_number=('volume_preview_mib',),min=1,step=64,
                     input='window.nimCrop.limit($event.target.value)',change='window.nimCrop.submit(true)',disabled=('volume_loading || !has_volume',),title='Maximum voxel array size loaded into RAM for rendering.')
-            html.P("{{ 'Rendered ' + render_display }}",role='status',title=('render_refinement_detail',),classes='loaded-array-summary')
-            html.P('{{ render_refinement }}',v_if=('render_refinement',),title=('render_refinement_detail',),classes='settings-help')
+            html.P("{{ 'Rendered ' + render_display }}",role='status',classes='loaded-array-summary')
             self.render_status()
 
     def render_status(self):
         html.P('Loading volume region…',v_if=('render_loading',),role='status',classes='settings-help')
-        html.Button('Cancel loading',v_if=('render_loading',),click=self.app.cancel_volume_render)
         html.P('{{ render_error }}',v_if=('render_error',),role='alert',classes='picker-error')
 
     def build(self):

@@ -2,7 +2,7 @@
 import asyncio
 import unittest
 import uuid
-from unittest.mock import patch
+from unittest.mock import patch,Mock
 
 import numpy as np
 import vtk
@@ -12,9 +12,28 @@ from trame.app import get_server
 from sample_fixture import Demo
 from tomoswaxs.app import Demo as Application
 from tomoswaxs.volume_viewing import array_source
+from tomoswaxs.rendering import reinitialise_graphics
 
 
 class RenderingRecoveryChecks(unittest.TestCase):
+    def test_unused_viewer_needs_no_resource_rebuild(self):
+        window=Mock();window.GetNeverRendered.return_value=True
+        reinitialise_graphics(window)
+        window.Initialize.assert_not_called();window.Render.assert_not_called()
+
+    def test_connection_recovery_waits_for_sample_loading(self):
+        app=self.app()
+        async def run():
+            app.state.volume_loading=True
+            with patch('tomoswaxs.app.reinitialise_graphics') as rebuild:
+                task=app.server.controller.on_client_connected()[0]
+                await asyncio.sleep(.01)
+                rebuild.assert_not_called();self.assertFalse(task.done())
+                app.state.volume_loading=False
+                await task
+                self.assertEqual(rebuild.call_count,2)
+        asyncio.run(run())
+
     def app(self):
         app=Demo(get_server('recovery-'+uuid.uuid4().hex,client_type='vue3'))
         self.addCleanup(app.window.Finalize)

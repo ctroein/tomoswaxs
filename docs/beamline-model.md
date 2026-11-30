@@ -4,7 +4,7 @@
 
 `model_store.py` verifies and installs versioned ZIP bundles on the application
 host. `beamline_download.py` requests the configured release on first selection
-of Sample area or Whole beamline when no local CAD model is loaded. Transfer,
+of Sample surroundings or Endstation when no local CAD model is loaded. Transfer,
 cache checks and extraction run in a worker thread; VTK props are constructed on
 the render thread in a temporary renderer and replace the previous equipment
 only after the full model loads successfully. Progress, Cancel and Retry share a
@@ -96,14 +96,17 @@ now uniformly scaled to 140 mm total height and about 91 mm maximum width.
 Its top remains at the sample; it floats above the table. These are illustrative
 stage dimensions, not identified ForMAX hardware dimensions. The retired CAD
 rotary platform and spindle are excluded; the black holders and grey handle
-below remain. The parked tomography microscope appears only in Whole beamline.
+below remain. The parked tomography microscope appears only in Endstation.
 The separate `230390_MAX_IV.STL` is not used in this assembly integration.
 
 `beamline_mesh.py` loads the coloured VTP and applies placement only to the
 equipment actor. CT registration, sample rotation and measured beam position
-retain their existing laboratory frame. The **Beamline** menu has three exclusive
-levels: Sample (default), Sample area and Whole beamline. Each selection fits
+retain their existing laboratory frame. The **Scene** menu has three exclusive
+levels: Sample (default), Sample surroundings and Endstation. Each selection fits
 the camera to that level; manual camera movement retains the selected geometry.
+Scene-level changes hold image publication until geometry and the fitted camera
+are both ready, including the first switch after model acquisition. The flight
+tube has no component caption.
 CAD geometry uses the
 existing adaptive clipping, FXAA, visibility and saved-view controls.
 
@@ -113,7 +116,7 @@ existing adaptive clipping, FXAA, visibility and saved-view controls.
 chosen in the interactive preview: WAXS and SAXS, upstream beam pipe, holders,
 and SAXS housing. A triangle is included when all three vertices lie inside
 one box. Selection can cut objects open at the box boundaries. No stage
-exclusion or connected-component filter is applied to Sample area.
+exclusion or connected-component filter is applied to Sample surroundings.
 
 Rebuild the area mesh from the coloured source STL:
 
@@ -164,7 +167,7 @@ also applies to equipment views.
 
 Verification of the corrected equipment used Bamboo with NVIDIA EGL: area and
 station views at three azimuths each, a sample close-up with the extended beam,
-and browser transitions through Sample area, Whole beamline, Default camera,
+and browser transitions through Sample surroundings, Endstation, Default camera,
 and back to Sample. The final browser return check reported no JavaScript errors.
 All 43 focused tests passed across beamline geometry/preparation, camera,
 beam/volume transparency, view controls and startup. Mesh masks, reference fits,
@@ -176,12 +179,12 @@ Current `camera.beamline` records contain `level` (`sample`, `area`, `station`),
 `labels`, and camera `scope` (`sample`, `area`, `station`). Scope tracks camera
 fitting separately from geometry level, including when Default camera is used.
 Legacy `visible`/`labels`/`scope` records migrate on reading: hidden becomes
-Sample, visible old stack views become Sample area, other visible views become
-Whole beamline. Restored cameras retain their saved position and orientation.
+Sample, visible old stack views become Sample surroundings, other visible views become
+Endstation. Restored cameras retain their saved position and orientation.
 
 Verification on 2026-11-27 covered all three choices in the browser with Bamboo,
 exactly one checked menu item, independent label visibility, changing camera
-angle while retaining Sample area, and returning to Sample. No browser JavaScript
+angle while retaining Sample surroundings, and returning to Sample. No browser JavaScript
 errors appeared. Native checks cover selected actor sets, static equipment
 under sample rotation, active clipping bounds, unchanged scientific state,
 bookmark restoration and legacy migration. Native level images are under

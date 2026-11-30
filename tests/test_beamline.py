@@ -1,5 +1,6 @@
 """Equipment context keeps physical scale and scientific/sample state separate."""
 import unittest,uuid
+from unittest.mock import patch
 import numpy as np
 from trame.app import get_server
 from sample_fixture import Demo
@@ -7,6 +8,17 @@ from tomoswaxs.projects import validate_view
 
 
 class BeamlineChecks(unittest.TestCase):
+    def test_scene_level_switch_only_publishes_the_final_camera(self):
+        app=self.app();camera=app.renderer.GetActiveCamera()
+        for level in ('area','station','sample'):
+            frames=[]
+            def record(*_,**__):frames.append((camera.GetPosition(),camera.GetFocalPoint(),app._beamline_scope))
+            with patch.object(app.view,'update',side_effect=record):app.select_beamline_level(level)
+            self.assertTrue(frames)
+            final=(camera.GetPosition(),camera.GetFocalPoint(),app._beamline_scope)
+            self.assertTrue(all(frame==final for frame in frames))
+        self.assertFalse(any(actor.GetCaption().lower().startswith('flight tube') for actor,_ in app.beamline.labels))
+
     def app(self):
         app=Demo(get_server('beamline-'+uuid.uuid4().hex,client_type='vue3'))
         self.addCleanup(app.window.Finalize)
