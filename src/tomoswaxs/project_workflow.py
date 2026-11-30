@@ -123,7 +123,6 @@ class ProjectWorkflow(SampleManagement):
             cam.SetViewUp(*camera['view_up']); cam.SetViewAngle(camera['view_angle'])
             cam.SetParallelScale(camera['parallel_scale']); cam.SetParallelProjection(camera['parallel_projection'])
             self.zoom_out_limit=camera['zoom_out_limit']
-            self._zoom_camera=(cam.GetViewAngle(),cam.GetDistance())
             self.sync_camera_angle()
         else:
             self._beamline_was_visible=False

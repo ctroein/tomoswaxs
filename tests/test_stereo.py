@@ -87,7 +87,7 @@ class StereoChecks(unittest.TestCase):
         mapper=vtk.vtkPolyDataMapper();mapper.SetInputConnection(sphere.GetOutputPort())
         actor=vtk.vtkActor();actor.SetMapper(mapper);actor.GetProperty().SetColor(1,1,1);actor.GetProperty().LightingOff()
         app.renderer.AddActor(actor);app.window.SetSize(800,600)
-        camera.SetParallelProjection(False);camera.SetPosition(0,0,4);camera.SetFocalPoint(0,0,0)
+        camera.SetParallelProjection(False);camera.SetPosition(0,0,12);camera.SetFocalPoint(0,0,0)
         camera.SetViewUp(0,1,0);camera.SetViewAngle(30)
         app.state.stereo_enabled=True;app.update_stereo()
         def disparity():
@@ -97,9 +97,10 @@ class StereoChecks(unittest.TestCase):
             return abs(centres[0]-centres[1])
         before=disparity();angle=camera.GetEyeAngle()
         self.assertGreater(before,.5)
-        camera.Zoom(8)
+        # Exercise a lens zoom within the finest-voxel magnification limit.
+        camera.Zoom(2)
         after=disparity()
-        self.assertLess(camera.GetEyeAngle(),angle/7)
+        self.assertLess(camera.GetEyeAngle(),angle/1.8)
         self.assertLess(after,max(2.,before*1.5))
         # Dolly towards a foreground face: separation also contracts, rather
         # than allowing near-camera parallax to diverge.

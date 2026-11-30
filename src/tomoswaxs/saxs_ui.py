@@ -28,10 +28,10 @@ def build_saxs_panel(app):
                             html.Span('µm' if kind=='x' else '°',classes='coordinate-unit',raw_attrs=['aria-hidden="true"'])
                         html.Button('+',click=f"window.nimSaxs.step('{kind}',1)",raw_attrs=[f'aria-label="Next SAXS {kind}"'])
                         if kind=='x':
-                            with html.Button(classes='saxs-x-lock',click='window.nimSaxs.toggleXLock()',
+                            with html.Button(classes='saxs-x-lock control-icon-button',click='window.nimSaxs.toggleXLock()',
                                     title='Keep approximate X when rotation changes',
                                     raw_attrs=['aria-label="Lock approximate SAXS X"',':aria-pressed="saxs_lock_x"']):
-                                quasar.QIcon(name=("saxs_lock_x ? 'lock' : 'lock_open'",),size='1rem',raw_attrs=['aria-hidden="true"'])
+                                quasar.QIcon(name=("saxs_lock_x ? 'lock' : 'lock_open'",),size='1.15rem',classes='app-icon',raw_attrs=['aria-hidden="true"'])
                 html.Input(type='range',min=0,max=(f"Math.max(0,(saxs_axes[saxs_draft_scan]?.{kind}?.length || 1)-1)",),step=1,
                     v_model_number=(f'saxs_draft_{index}',),input='window.nimSaxs.select()',change='window.nimSaxs.select(true)',raw_attrs=[f'aria-label="SAXS {kind} index"'])
             html.P('{{ saxs_flag }}',v_if=('saxs_flag',),classes='saxs-flag',raw_attrs=['role="status"'])

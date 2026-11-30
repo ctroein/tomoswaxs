@@ -27,11 +27,11 @@ module.exports=async function checkPopouts(){
       for(const fn of locationListeners)fn();return true;
     },
   };
-  const window={trame:{state:{get:key=>values[key],set:(key,val)=>{values[key]=val;}}},
+  const window={trame:{refs:{},state:{get:key=>values[key],set:(key,val)=>{values[key]=val;}}},
     nimBeam:{attach:doc=>{assert.equal(doc,child.document);attached++;return()=>{detached++;};}},
     addEventListener:(key,fn)=>{callbacks[key]=fn;},dispatchEvent(){},
   };
-  const document={documentElement:root};
+  const document={documentElement:root,querySelector:()=>null};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/tomoswaxs/assets/workspace.js'),'utf8'),{
     window,document,MutationObserver:class{constructor(fn){observer=fn;}observe(){}disconnect(){}},
     setTimeout,clearTimeout,requestAnimationFrame:fn=>fn(),Event:class{},console:{error(){}},

@@ -8,6 +8,38 @@ from tomoswaxs.projects import validate_view
 
 
 class BeamlineChecks(unittest.TestCase):
+    def test_equipment_presets_frame_machinery_about_sample_and_dolly_towards_it(self):
+        app=self.app();camera=app.renderer.GetActiveCamera()
+        crop=[[40,100],[50,130],[30,140]]
+        app.publish_crop(dict(crop=crop));app.set_crop_planes(crop)
+        sample=app.visible_crop_centre()
+        for width,height in ((1000,600),(500,900)):
+            app.window.SetSize(width,height)
+            for level in ('area','station'):
+                with self.subTest(level=level,size=(width,height)):
+                    app.select_beamline_level(level)
+                    np.testing.assert_allclose(camera.GetFocalPoint(),sample,atol=1e-12)
+                    np.testing.assert_allclose(app.orbit_pivot(),sample,atol=1e-12)
+                    bounds=np.asarray(app.beamline.bounds).reshape(3,2)
+                    corners=np.array(np.meshgrid(*bounds,indexing='ij')).reshape(3,-1).T
+                    for point in corners:
+                        app.renderer.SetWorldPoint(*point,1.);app.renderer.WorldToDisplay()
+                        x,y,_=app.renderer.GetDisplayPoint()
+                        self.assertTrue(0<=x<=width and 0<=y<=height,(level,point,x,y))
+                    for yaw,pitch in ((40,20),(-30,-10),(80,30)):
+                        app.orbit_camera(yaw,pitch)
+                        camera.Dolly(2)
+                        app.renderer.SetWorldPoint(*sample,1.);app.renderer.WorldToDisplay()
+                        np.testing.assert_allclose(app.renderer.GetDisplayPoint()[:2],[width/2,height/2],atol=1e-7)
+                        np.testing.assert_allclose(camera.GetFocalPoint(),sample,atol=1e-10)
+
+    def test_equipment_presets_without_volume_focus_on_model_sample_location(self):
+        app=self.app();app.state.has_volume=False
+        for level in ('area','station'):
+            app.select_beamline_level(level)
+            np.testing.assert_array_equal(app.renderer.GetActiveCamera().GetFocalPoint(),np.zeros(3))
+            np.testing.assert_array_equal(app.orbit_pivot(),np.zeros(3))
+
     def test_scene_level_switch_only_publishes_the_final_camera(self):
         app=self.app();camera=app.renderer.GetActiveCamera()
         for level in ('area','station','sample'):

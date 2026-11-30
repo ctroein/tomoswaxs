@@ -173,6 +173,10 @@ class BeamlineContext:
         self.beamline.show(self.state.beamline_level,bool(self.state.beamline_labels),
                            self.camera_view_span(),bool(self.state.has_volume))
 
+    def equipment_focus(self):
+        """Look toward the sample, or its modelled location before a sample loads."""
+        return self.visible_crop_centre() if self.state.has_volume else np.zeros(3)
+
     def select_beamline_level(self,level):
         if level not in ('sample','area','station') or self.state.volume_loading:return
         if self.request_beamline_model(level,fit_camera=True):return
@@ -188,7 +192,7 @@ class BeamlineContext:
                     camera=self.renderer.GetActiveCamera();camera.SetParallelProjection(False)
                     direction=np.array([-1.3,.8,-1.6])
                     direction/=np.linalg.norm(direction)
-                    centre=np.array(self.beamline.bounds).reshape(3,2).mean(axis=1)
+                    centre=self.equipment_focus()
                     camera.SetViewAngle(30);camera.SetViewUp(0,1,0);camera.SetFocalPoint(*centre)
                     bounds=np.asarray(self.beamline.bounds).reshape(3,2)
                     corners=np.array(np.meshgrid(*bounds,indexing='ij')).reshape(3,-1).T-centre
@@ -201,7 +205,6 @@ class BeamlineContext:
                     camera.SetPosition(*(centre+direction*distance))
                     camera.OrthogonalizeViewUp()
                     self.zoom_out_limit=max(16000.,self.camera_view_span()*4)
-                    self._zoom_camera=(camera.GetViewAngle(),camera.GetDistance())
                     self.reset_clipping_range();self.sync_camera_angle()
         finally:
             self._beamline_transition=False

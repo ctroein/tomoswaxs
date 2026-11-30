@@ -274,7 +274,13 @@ Depth centre maps linearly between the minimum and maximum projected depths
 of the manual crop corners. The slab centre at 0% is their midpoint. Thickness
 is independent of that position. Persist `position_reference: "crop"` alongside
 `position`; legacy focal-relative positions are converted after camera restore.
-Frozen image-frame planes retain their physical placement.
+Frozen image-frame depth planes retain their physical placement. The renderer
+applies only the two depth clipping planes, alongside the manual XYZ crop.
+`detail_region_planes()` combines those physical planes with the current camera
+frustum solely for loading coverage, including while frozen. The four side
+planes saved in older/current frozen records supply the Centre plane's fixed
+orientation basis; they must not become permanent cuts in the displayed sample
+or restrict later data coverage to the old view.
 At Full depth, `slab_clip_planes()` bounds volume clipping and automatic loading
 by the crop's complete projected depth. The section pose still follows Depth
 position. Browser-local `slice_visible` tracks actual Dockview/child-window
@@ -437,7 +443,7 @@ the former `max(4.5, diagonal * 1.25)` rule.
 manual XYZ crop intersected with the two depth-slab half-spaces. The camera
 frustum does not participate. `depth_slab_planes()` computes depth geometry
 independently of camera translation; `detail_view_planes()` adds frustum sides
-for clipping and data-loading coverage. Frozen regions use their saved depth
+for data-loading coverage and the saved orientation basis. Frozen regions use their saved depth
 planes only when calculating the pivot. Full depth gives the crop centre; an
 empty intersection also gives the crop centre. Removing the crop at Full depth
 therefore gives the full volume centre. `region_centre()` integrates tetrahedra
@@ -449,8 +455,10 @@ cache, last-valid fallback, gesture-start retarget, or pivot lock. New camera
 records omit `orbit_pivot`; existing records containing it remain readable and
 the obsolete field is ignored. Crop/depth/Freeze changes preserve camera framing.
 Saved-view recall restores camera and region settings, from which the pivot is
-derived again. Equipment presets use the centre of the currently displayed
-model bounds; Default camera uses the sample scope.
+derived again. Equipment presets focus and orbit on the current sample crop
+centre, or laboratory origin (the model's sample location) without a loaded
+volume. Their viewing distance fits the selected equipment bounds around that
+sample focus, so zoom approaches the sample. Default camera uses the sample scope.
 
 Orbiting rotates camera position, focal point and view-up together. A live slab
 changes orientation during a turn and its centroid can move. Translate position
@@ -468,6 +476,34 @@ retains free orbit and Ctrl-roll. Camera geometry remains separate from CT–SAX
 registration. Camera tests cover repeated finished edits and playback through
 full turns, direct-versus-intermediate angle equivalence, frustum independence,
 empty frozen intersections, restore compatibility, and native modifier controls.
+
+`zoom_camera()` is shared by wheel zoom, right-drag and Shift+Ctrl-drag. The
+TrackballCamera style intercepts native wheel and Dolly-mode MouseMove events;
+Trame's remote wheel handler dispatches those same native events. Zoom uses the
+derived orbit pivot rather than VTK's previous focal point. Position and focal
+point change together to preserve viewing direction and the pivot's screen
+position. The focal point is placed at the pivot's depth along the view axis,
+preserving intentional off-centre framing. A live slab may change centroid as
+its thickness follows zoom; shift position/focal point equally by that change.
+
+`zoom_limits()` uses finest source spacing, excluding coarser resident-array
+spacing. The minimum vertical span is viewport height × finest spacing / 4,
+capped by the crop's bounding-sphere fit span so tiny crops can fill the view.
+Perspective target depth stays at least two finest voxels, with a coordinate-
+precision floor. If that distance prevents further dolly, the field of view
+supplies the remaining permitted magnification. Parallel zoom keeps target
+depth and changes scale/transverse framing. Without a volume, equipment limits
+use a small fraction of its physical size instead of an invented voxel size.
+The existing `zoom_out_limit` still bounds maximum span.
+
+The render-start guard also constrains restored/programmatic lens/scale changes
+and degenerate focal distances, without relying on previous camera state. It
+uses camera span for validation, so merely selecting a different crop/depth
+does not retarget zoom. Native input is clamped before applying its transform.
+Tests reproduce a cropped solid region becoming entirely invisible under old
+VTK focal-point zoom, then verify visible pixels and bounded repeated zoom in
+both directions, native drag modifiers, parallel/live-slab anchoring, tiny
+crops, and lens/focal-distance recovery.
 
 ## Dependency-update trials
 
@@ -699,6 +735,13 @@ Legacy pixel layouts migrate through the same conversion. Old splitter percentag
 as initial proportions. The workspace and preferences scripts signal readiness
 explicitly because Trame may load them in either order. Layout remains local to
 the browser, separate from project and sample state.
+
+Explicit closes through the tab button or panel toggle record the group, tab
+index and neighbouring panels in `nimClosedPanels` layout metadata. Reopening
+uses a surviving original group member at the saved index, then the nearest
+surviving split neighbour, then the panel default. Resetting the layout clears
+these records. Dockview remove events also occur during moves and pop-outs;
+record positions before explicit closes rather than in those events.
 
 Restore waits until the workspace is visible. Hidden startup previously restored
 into Dockview's temporary 100×100 grid and saved the resulting minimum-size

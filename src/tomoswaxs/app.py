@@ -429,6 +429,8 @@ class Demo(BeamlineDownloads, BeamlineContext, CameraControls, SaxsWorkflow, Vol
         interactor.SetRenderWindow(self.window)
         self.camera_style=vtk.vtkInteractorStyleTrackballCamera()
         self.camera_style.AddObserver(vtk.vtkCommand.MouseMoveEvent,self.camera_mouse_move)
+        self.camera_style.AddObserver(vtk.vtkCommand.MouseWheelForwardEvent,self.camera_mouse_wheel)
+        self.camera_style.AddObserver(vtk.vtkCommand.MouseWheelBackwardEvent,self.camera_mouse_wheel)
         interactor.SetInteractorStyle(self.camera_style)
         interactor.Initialize()
         self.interactor = interactor
@@ -495,7 +497,6 @@ class Demo(BeamlineDownloads, BeamlineContext, CameraControls, SaxsWorkflow, Vol
         if self.state.beamline_visible:
             self._beamline_sample_zoom=self.zoom_out_limit
             self.zoom_out_limit=max(self.zoom_out_limit,16000.)
-        self._zoom_camera = (cam.GetViewAngle(),cam.GetDistance())
         self.reset_clipping_range()
         self.sync_camera_angle()
         if render and hasattr(self,'view'):
@@ -509,22 +510,16 @@ class Demo(BeamlineDownloads, BeamlineContext, CameraControls, SaxsWorkflow, Vol
         return 2*camera.GetDistance()*math.tan(math.radians(camera.GetViewAngle()/2))
 
     def limit_zoom(self, *_):
-        # Wheel zoom changes field of view; right-drag changes camera distance.
-        # Constrain both before rendering, retaining the selected viewing direction.
-        camera = self.renderer.GetActiveCamera()
-        angle,distance = camera.GetViewAngle(),camera.GetDistance()
-        if self.camera_view_span() > self.zoom_out_limit:
-            if camera.GetParallelProjection():
-                camera.SetParallelScale(self.zoom_out_limit/2)
-            elif not math.isclose(angle,self._zoom_camera[0],rel_tol=1e-10):
-                camera.SetViewAngle(math.degrees(2*math.atan(self.zoom_out_limit/(2*distance))))
-            else:
-                target = self.zoom_out_limit/(2*math.tan(math.radians(angle/2)))
-                focal = np.array(camera.GetFocalPoint())
-                direction = (np.array(camera.GetPosition())-focal)/distance
-                camera.SetPosition(*(focal+direction*target))
-            self.reset_clipping_range()
-        self._zoom_camera = (camera.GetViewAngle(),camera.GetDistance())
+        # Also constrain restored/programmatically changed cameras. Native input
+        # is clamped before applying its transform in CameraControls.zoom_camera.
+        minimum,maximum,min_distance=self.zoom_limits()
+        camera=self.renderer.GetActiveCamera()
+        # Use the camera's own span here: crop/depth edits can change target
+        # depth without changing the view, and must not themselves cause zoom.
+        span=self.camera_view_span()
+        if (camera.GetDistance()<min_distance*(1-1e-9)
+                or span<minimum*(1-1e-9) or span>maximum*(1+1e-9)):
+            self.zoom_camera(1.,dolly=False)
         self.sync_stereo_camera()
 
     def parameters(self):

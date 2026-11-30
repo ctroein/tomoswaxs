@@ -31,7 +31,7 @@ class DockWorkspace:
                         disabled=('workspace_busy.includes($attrs.params.api.id)',)):
                     quasar.QIcon(name='open_in_new',size='1rem',classes='app-icon',raw_attrs=['aria-hidden="true"'])
                 html.Button('×',classes='nim-tab-action nim-tab-close',
-                    click='$attrs.params.api.close()',title='Close tab',
+                    click='window.nimWorkspace.close($attrs.params.api.id)',title='Close tab',
                     raw_attrs=[':aria-label="\'Close tab: \' + $attrs.params.api.title"','@pointerdown.stop','@mousedown.stop','@click.stop'])
         with DivLayout(app.server, 'nim_volume') as layout:
             layout.root.style = 'width:100%;height:100%;position:relative;'
@@ -92,9 +92,9 @@ class DockWorkspace:
                 html.Label('Depth centre',raw_attrs=['for="detail-position"'])
                 html.Span("{{ Number(detail_position_draft).toFixed(1).replace(/\\.0$/, '') + '%' }}",classes='detail-position-value')
                 unavailable='detail_frozen || !has_volume || volume_loading || (detail_depth >= 100 && !slice_visible)'
-                with html.Button(click='window.nimCrop.resetPosition()',disabled=(unavailable,),title='Reset depth centre',raw_attrs=['aria-label="Reset depth centre"']):
+                with html.Button(classes='control-icon-button',click='window.nimCrop.resetPosition()',disabled=(unavailable,),title='Reset depth centre',raw_attrs=['aria-label="Reset depth centre"']):
                     quasar.QIcon(name='refresh',size='1.15rem',classes='app-icon',raw_attrs=['aria-hidden="true"'])
-                with html.Button(id='centre-plane-toggle',click="window.nimWorkspace.toggle('slice')",disabled=('!has_volume || volume_loading',),
+                with html.Button(classes='control-icon-button',id='centre-plane-toggle',click="window.nimWorkspace.toggle('slice')",disabled=('!has_volume || volume_loading',),
                         title=("workspace_tabs.includes('slice') ? 'Close Centre plane' : 'Open Centre plane'",),
                         raw_attrs=[':aria-label="workspace_tabs.includes(\'slice\') ? \'Close Centre plane\' : \'Open Centre plane\'"',
                                    ':aria-pressed="workspace_tabs.includes(\'slice\')"']):
@@ -138,11 +138,11 @@ class DockWorkspace:
             with html.Div(classes='crop-summary-row'):
                 html.Span('{{ render_target }}',classes='settings-help')
                 with html.Div(classes='crop-actions'):
-                    with html.Button(click='window.nimCrop.reset()',disabled=('volume_loading || !has_volume',),title='Reset crop',raw_attrs=['aria-label="Reset crop"']):
-                        quasar.QIcon(name='refresh',size='1rem',raw_attrs=['aria-hidden="true"'])
-                    with html.Button(click='window.nimCrop.copy()',disabled=('!has_volume',),title='Copy coordinates',
+                    with html.Button(classes='control-icon-button',click='window.nimCrop.reset()',disabled=('volume_loading || !has_volume',),title='Reset crop',raw_attrs=['aria-label="Reset crop"']):
+                        quasar.QIcon(name='refresh',size='1.15rem',classes='app-icon',raw_attrs=['aria-hidden="true"'])
+                    with html.Button(classes='control-icon-button',click='window.nimCrop.copy()',disabled=('!has_volume',),title='Copy coordinates',
                                      raw_attrs=['aria-label="Copy coordinates"']):
-                        quasar.QIcon(name='content_copy',size='1rem',raw_attrs=['aria-hidden="true"'])
+                        quasar.QIcon(name='content_copy',size='1.15rem',classes='app-icon',raw_attrs=['aria-hidden="true"'])
 
             with html.Div(classes='resolution-choice'):
                 html.Label('OME-Zarr level',raw_attrs=['for="render-level"'])

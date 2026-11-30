@@ -303,7 +303,6 @@ details > summary:focus-visible {outline:2px solid var(--accent);outline-offset:
 .detail-depth-row label {margin:0}
 .detail-depth-row input {flex:1;min-width:3rem;width:0}
 .detail-depth-value {font-size:.85rem;font-variant-numeric:tabular-nums;white-space:nowrap;min-width:6em;text-align:right}
-.saxs-coordinate>.saxs-x-lock {display:inline-flex;align-items:center;justify-content:center;padding:.225rem .45rem;min-width:calc(1lh + .45rem + 2px);height:calc(1lh + .45rem + 2px)}
 .saxs-x-lock[aria-pressed=true] {color:var(--accent);border-color:var(--accent);background:var(--hover)}
 
 .crop-actions>label {display:flex;align-items:center;gap:.3rem;margin:0 0 0 auto;white-space:nowrap}
@@ -328,7 +327,6 @@ details > summary:focus-visible {outline:2px solid var(--accent);outline-offset:
 .settings-number input {width:4.5rem;margin:0}
 .crop-units-row {flex-wrap:wrap}
 .crop-units-row .crop-actions {display:flex;align-items:center;margin:0 0 0 auto;gap:.4rem;flex-wrap:nowrap}
-.crop-units-row .crop-actions button {display:inline-flex;align-items:center;justify-content:center;padding:.225rem .4rem}
 .crop-units-row .crop-actions>label {margin:0}
 .resolution-choice {display:flex;align-items:center;gap:.6rem;margin:1rem 0 .6rem}
 .resolution-choice label {margin:0;flex:none}
@@ -356,9 +354,10 @@ details > summary:focus-visible {outline:2px solid var(--accent);outline-offset:
 .detail-position-heading {display:flex;align-items:center;gap:.4rem;margin-top:.5rem}
 .detail-position-heading label {margin:0;flex:1}
 .detail-position-value {font-variant-numeric:tabular-nums;white-space:nowrap;min-width:3.8em;text-align:right}
-.detail-position-heading button {display:flex;align-items:center;justify-content:center;padding:.225rem .35rem}
 .detail-position-slider {display:block;width:100%;margin:.45rem 0 .7rem}
 
 .crop-summary-row {display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:.4rem 0}
 .crop-summary-row .crop-actions {display:flex;align-items:center;gap:.4rem;margin:0;flex-wrap:nowrap}
-.crop-summary-row .crop-actions button {display:inline-flex;align-items:center;justify-content:center;padding:.225rem .4rem}
+
+button.control-icon-button {display:inline-flex;align-items:center;justify-content:center;flex:none;width:calc(1lh + .45rem + 2px);height:calc(1lh + .45rem + 2px);padding:0}
+.control-icon-button .app-icon {width:1.15rem;height:1.15rem}

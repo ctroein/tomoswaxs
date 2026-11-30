@@ -2,8 +2,7 @@
 
 TomoSWAXS is a browser-based application for exploring µCT images alongside SAXS
 measurements, developed with scientists at ForMAX. It supports OME-Zarr CT images,
-TIFF/HDF5 import and the integrated ForMAX X/rotation mesh scans supplied with the
-Bamboo data. Open a sample or project to begin.
+TIFF/HDF5 import and integrated scattering data from ForMAX X/rotation mesh scans.
 
 ## Documentation
 
@@ -14,9 +13,7 @@ CT image, and selecting scattering measurements through the web interface.
 application, starting it locally and connecting over SSH.
 
 [Development guide](docs/development.md): code organization, checks, dependency
-updates and the local login-service setup. Internal investigation notes cover
-the [Bamboo data](docs/data/bamboo-abs.md) and
-[multimodal storage](docs/data/multimodal-storage.md).
+updates and the local login-service setup.
 
 ## Project abstract
 
@@ -25,12 +22,11 @@ The NIM pilot project is a collaboration between three nationally funded researc
 ## Acknowledgements
 
 The software is developed within NIM, a collaboration between InfraVis, MAX IV
-and NAISS. NIM names the collaboration; TomoSWAXS is the software name.
+and NAISS.
 
 TomoSWAXS uses [Trame](https://kitware.github.io/trame/), [VTK](https://vtk.org/),
 [Quasar](https://quasar.dev/), [Plotly](https://plotly.com/python/) and
-[NumPy](https://numpy.org/). The optional static preview uses Matplotlib.
-Each dependency retains its own licence.
+[NumPy](https://numpy.org/).
 
 ## Licence
 

@@ -58,9 +58,15 @@ The **µCT volume** panel shows the sample, with a beam when SAXS data are attac
 Click and drag to turn the view, scroll to zoom, and hold Shift while dragging
 to pan. Ctrl-drag rolls the sample view; Shift+Ctrl-drag zooms. With beamline
 equipment visible, orbiting keeps laboratory Y upright and stops before flipping
-over. These gestures change
+over. Sample surroundings and Endstation centre on the sample, so zooming in
+approaches it. These gestures change
 your viewpoint. Turning the view or playing camera rotation keeps the selected
 scattering measurement.
+
+Wheel zoom and drag zoom approach the same crop/slab centre used for rotation,
+keeping that point at its current screen position. Magnification is limited to
+about four screen pixels per finest-level voxel; very small crops can still fill
+the view.
 
 **Beam view** stops camera playback and sets an orthographic camera view along the beam.
 This is useful for choosing where it passes through the sample.
@@ -126,8 +132,7 @@ Choose **Sample → Load SAXS scans…**.
 Select an integrated `scan-XXXX_eiger_integrated.h5` file, or choose **Load scans
 in this directory** to attach the scans together. The corresponding motor
 metadata must be in `Metadata/scan-XXXX.h5` beside the integrated files. The
-current reader supports the ForMAX X/rotation mesh scans supplied with the
-Bamboo data.
+reader supports integrated data from ForMAX X/rotation mesh scans.
 
 The **SAXS measurements** panel is below **Crop and resolution** on the right. Select a
 scan under **Scan / Y**, then choose X and rotation with the list spinboxes or
@@ -136,10 +141,8 @@ values are accepted only when present in the selected scan. Both plots follow
 the selection. **Measurement details** contains the original motor readbacks.
 
 The fields show the beam position and sample angle in the CT viewer’s coordinates.
-Selecting a measurement moves the beam and rotates the sample. Moving the CT
-controls selects the nearest acquired measurement; its position can differ from
-the continuously positioned beam. **Measurement details** shows the original
-motor readbacks and flags discrepant rotation readbacks. Y may come from a
+Selecting a measurement moves the beam and rotates the sample.
+**Measurement details** flags discrepant rotation readbacks. Y may come from a
 start-of-scan snapshot, as indicated there.
 
 ### Relate measurements to the CT image
@@ -165,18 +168,13 @@ in the centred CT frame. The CT rotates about its central Y axis, after
 
 **Rotation direction** and **Rotation offset** relate the motor angle to the
 CT orientation. The mechanical fine-stage projection uses the original motor
-angle. For Bamboo, the initial camera displacement is X 506.35 µm and Y
-133.9 µm, and image Z is initially aligned with sample Y. These values and the
-motor directions remain provisional until the reconstruction reference is
-confirmed. The current hypothesis assumes swaxs_ry is 180°; measurements with
-a different snapshot show a request for beamline confirmation.
+angle.
 
 **Motor differences from CT reference** maps each motor displacement to X and Y
 using constant factors. It supports simpler stage arrangements with fixed motor
 directions. **ForMAX motor stack** also accounts for the fine stages rotating
 with the sample. **Manual scan origin** supports direct coordinate mapping. Custom
-registrations are retained. An untouched original motor estimate upgrades to
-the stack model. Parameters persist with the sample when scans are changed.
+registrations are retained. Parameters persist with the sample when scans are changed.
 
 Scattering may exist at only a few Y levels. Choose an acquired level under
 **Scan / Y**. The project remembers the attached scans, selected measurement and
@@ -206,11 +204,11 @@ moves the 2D centre plane, with its controls available while that panel is visib
 **Depth centre** runs from the near edge (−100%) to the far edge (+100%) of
 the XYZ crop along the viewing direction. The reset button returns to its
 midpoint, 0%. Empty space inside the crop remains part of this range.
-The eye button opens or closes **Centre plane** beside the volume.
+The eye button opens or closes **Centre plane**.
 While orbiting, a thin
 region turns with the camera and reveals different sections through its centre.
-Use **Freeze region** to hold the current region on the sample and examine that
-same material from other directions. **Unfreeze region** resumes following the
+Use **Freeze region** to hold the slab's position, thickness and orientation on
+the sample and examine that same material from other directions. **Unfreeze region** resumes following the
 camera. Panning moves the viewing centre.
 
 Open **View → Tabs → Centre plane** for a 2D section through the middle of
@@ -286,16 +284,13 @@ numeric 3D arrays with their dimensions and data types. Select the CT array;
 a file containing a single candidate selects it automatically.
 
 **Stored dimension order** assigns axes to the dataset’s first, second and third
-dimensions. ZYX is the fallback assumption. The supplied ForMAX reconstruction’s
-Z/X/Y metadata supplies ZXY instead; confirm its physical orientation for your
-sample. Recognized `/metadata/pixel_size_cm` supplies an isotropic starting pixel
+dimensions. ZYX is the fallback assumption; dimension labels in the file supply
+the order when available. Recognized `/metadata/pixel_size_cm` supplies an isotropic starting pixel
 size in µm. Otherwise enter the pixel sizes, which initially show 1 µm.
 
 Choose an OME-Zarr destination and import. Conversion reads blocks, preserves
 scalar values at full resolution and creates coarser levels for viewing. The
-result can subsequently be opened directly. For Bamboo, select `/data/recon_abs`;
-the file supplies 0.65 µm pixel size. CT/scattering registration is separate from
-this import.
+result can subsequently be opened directly.
 
 ### Correct image geometry
 
@@ -349,6 +344,9 @@ analysis tools will require an active project.
 
 Drag panel tabs to an edge to split the workspace, or onto another tab strip to
 group panels. The **Tabs** section of **View** opens and closes panels.
+Reopened panels return to their former tab group or beside a surviving neighbour.
+If neither is available, the default position is used. Centre plane defaults to
+the left of SAXS 1D.
 **View → Restore default layout** resets their arrangement.
 Shift-drag creates a floating panel inside the page.
 

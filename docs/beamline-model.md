@@ -178,6 +178,10 @@ have automated coverage. Diagnostics are in
 Current `camera.beamline` records contain `level` (`sample`, `area`, `station`),
 `labels`, and camera `scope` (`sample`, `area`, `station`). Scope tracks camera
 fitting separately from geometry level, including when Default camera is used.
+Sample surroundings and Endstation centre their camera and orbit on the current
+sample crop, or the model's sample location at laboratory origin when no sample
+is loaded. Camera distance fits the selected machinery around that focus. Zoom
+therefore approaches the sample instead of the equipment bounds' midpoint.
 Legacy `visible`/`labels`/`scope` records migrate on reading: hidden becomes
 Sample, visible old stack views become Sample surroundings, other visible views become
 Endstation. Restored cameras retain their saved position and orientation.

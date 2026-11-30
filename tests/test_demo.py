@@ -251,7 +251,7 @@ class DemoChecks(unittest.TestCase):
                 camera.SetParallelScale(limit*10)
             app.window.Render()
             self.assertAlmostEqual(app.camera_view_span(),limit,places=7)
-            np.testing.assert_allclose(camera.GetFocalPoint(),focal)
+            np.testing.assert_allclose(camera.GetFocalPoint(),focal,atol=1e-12)
             np.testing.assert_allclose(camera.GetDirectionOfProjection(),direction,atol=1e-12)
             camera.Zoom(2)
             app.window.Render()

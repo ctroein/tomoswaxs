@@ -20,12 +20,61 @@
   }
 
   function defaultLayout(width,height,ratios={height:66,width:50}) {
-    const w=Math.max(360,width),h=Math.max(200,height),top=h*(ratios.height ?? 66)/100,side=Math.min(360,w*.3),main=w-side,left=main*(ratios.width ?? 50)/100;
+    const w=Math.max(360,width),h=Math.max(200,height),top=h*(ratios.height ?? 66)/100,side=Math.min(360,w*.3),main=w-side,section=main/3,left=(main-section)*(ratios.width ?? 50)/100;
     const leaf=(id,group,size)=>({type:'leaf',data:{views:[id],activeView:id,id:group},size});
     return {grid:{width:w,height:h,orientation:'HORIZONTAL',root:{type:'branch',size:h,data:[
-      {type:'branch',size:main,data:[{...leaf('volume','1',top),data:{views:['volume','slice'],activeView:'volume',id:'1'}},{type:'branch',size:h-top,data:[leaf('iq','2',left),leaf('cake','3',main-left)]}]},
+      {type:'branch',size:main,data:[leaf('volume','1',top),{type:'branch',size:h-top,data:[leaf('slice','centre-plane',section),leaf('iq','2',left),leaf('cake','3',main-section-left)]}]},
       {type:'branch',size:side,data:[leaf('crop','crop-controls',h*.64),leaf('saxs','saxs-controls',h*.36)]}
     ]}},nimControlsVersion:3,panels:Object.fromEntries(Object.entries(panels).map(([id,p])=>[id,{id,contentComponent:'DockPanel',params:{templateName:p.template},title:p.title,minimumHeight:100,minimumWidth:['crop','saxs'].includes(id)?260:180}])),activeGroup:'1'};
+  }
+  function defaultPanelPosition(id,container) {
+    if(id!=='slice')return undefined;
+    for(const [referencePanel,direction] of [['iq','left'],['cake','left'],['volume','below']]) {
+      const panel=container?.getPanel(referencePanel);
+      if(panel && panel.api.location.type!=='popout')return {referencePanel,direction};
+    }
+    return undefined;
+  }
+  function panelGroups(layout) {
+    const groups=[];
+    function visit(node) {
+      if(node?.type==='leaf')groups.push(node.data);
+      else for(const child of node?.data || [])visit(child);
+    }
+    visit(layout?.grid?.root);
+    for(const group of layout?.floatingGroups || []) {
+      if(group.grid)visit(group.grid.root);
+      else if(group.data)groups.push(group.data);
+    }
+    return groups;
+  }
+  function closedPanelLocation(layout,id) {
+    const group=panelGroups(layout).find(group=>group.views.includes(id));
+    if(!group)return undefined; // Detached windows reopen in the main workspace.
+    const neighbours=[];
+    const ids=node=>node.type==='leaf' ? node.data.views : node.data.flatMap(ids);
+    function visit(node,horizontal) {
+      if(node.type==='leaf')return node.data.views.includes(id);
+      const index=node.data.findIndex(child=>visit(child,!horizontal));
+      if(index<0)return false;
+      // Nearest siblings first, then work outwards through the split tree.
+      for(let distance=1;distance<node.data.length;distance++)for(const other of [index- distance,index+distance]) {
+        if(other<0 || other>=node.data.length)continue;
+        const direction=horizontal ? (index<other ? 'left' : 'right') : (index<other ? 'above' : 'below');
+        for(const referencePanel of ids(node.data[other]))neighbours.push({referencePanel,direction});
+      }
+      return true;
+    }
+    visit(layout.grid.root,layout.grid.orientation==='HORIZONTAL');
+    return {group:group.id,index:group.views.indexOf(id),peers:group.views.filter(peer=>peer!==id),neighbours};
+  }
+  function rememberedPanelPosition(memory,layout) {
+    if(!memory || !layout)return undefined;
+    const groups=panelGroups(layout);
+    const group=groups.find(group=>group.id===memory.group && group.views.some(id=>memory.peers?.includes(id)));
+    if(group)return {referencePanel:group.views[0],direction:'within',index:Math.min(memory.index,group.views.length)};
+    const present=new Set(groups.flatMap(group=>group.views));
+    return memory.neighbours?.find(item=>present.has(item.referencePanel));
   }
   function sizeLayout(layout,width,height) {
     const result=JSON.parse(JSON.stringify(layout));
@@ -154,9 +203,9 @@
     layout.nimControlsVersion=2;
     return layout;
   }
-  if(typeof module !== 'undefined' && module.exports) {module.exports={validLayout,defaultLayout,mainWindowLayout,placeSaxsBelowResolution,mergeVolumeControls,sizeLayout,savedLayout};return;}
+  if(typeof module !== 'undefined' && module.exports) {module.exports={validLayout,defaultLayout,mainWindowLayout,placeSaxsBelowResolution,mergeVolumeControls,sizeLayout,savedLayout,defaultPanelPosition,closedPanelLocation,rememberedPanelPosition};return;}
   let dock,api,pendingLayout,preferredLayout,appliedLayout,restoring=false,resizing=false,resizeObserver,resizeTimer;
-  let lastWidth=0,lastHeight=0,wasHidden=false;
+  let lastWidth=0,lastHeight=0,wasHidden=false,closedPanels={};
   const tabs=new WeakMap(),popouts=new Map(),disposables=[];
   const state=()=>window.trame.state;
   function syncLive() {
@@ -264,6 +313,7 @@
       }
       if(validLayout(layout) && (layout.nimControlsVersion || 0)<2)placeSaxsBelowResolution(next);
       mergeVolumeControls(next);
+      closedPanels=next.nimClosedPanels || {};
       preferredLayout=savedLayout(next);
       restoring=true;
       try { dock.restoreLayout(next);syncTabs(next);window.nimWorkspace.currentLayout=next; }
@@ -347,6 +397,7 @@
       const el=document.querySelector('.dock-workspace');
       if(restoring || resizing || pendingLayout!==undefined || !el?.clientWidth || !el?.clientHeight)return;
       if(validLayout(layout)) {
+        layout={...layout,nimClosedPanels:closedPanels};
         window.nimWorkspace.currentLayout=layout;syncTabs(layout);syncLive();
         if(JSON.stringify(layout)===appliedLayout)return;
         appliedLayout=undefined;preferredLayout=savedLayout(layout);
@@ -367,16 +418,22 @@
     open(id) {
       if(!dock || !panels[id])return;
       const p=panels[id],options={minimumHeight:100,minimumWidth:['crop','saxs'].includes(id)?260:180};
-      // Keep the controls available when their eye button opens the section.
-      const volume=api?.getPanel('volume');
-      if(id==='slice' && volume && volume.api.location.type!=='popout')options.position={referencePanel:'volume',direction:'right'};
+      options.position=rememberedPanelPosition(closedPanels[id],api?.toJSON?.() || window.nimWorkspace.currentLayout) || defaultPanelPosition(id,api);
       dock.addPanel(id,p.title,p.template,options);dock.activePanel(id);
+    },
+    close(id) {
+      if(!dock || !(state().get('workspace_tabs') || []).includes(id))return;
+      const location=closedPanelLocation(api?.toJSON?.() || window.nimWorkspace.currentLayout,id);
+      if(location)closedPanels={...closedPanels,[id]:location};
+      dock.removePanel(id);
+      window.nimWorkspace.removed(id);
+      captureLayout();
     },
     removed(id) { window.trame.state.set('workspace_tabs',(window.trame.state.get('workspace_tabs') || []).filter(item=>item!==id)); },
     toggle(id) {
       if(!dock || !panels[id]) return;
       const open=window.trame.state.get('workspace_tabs') || [];
-      if(open.includes(id)) { dock.removePanel(id); window.trame.state.set('workspace_tabs',open.filter(item=>item!==id)); }
+      if(open.includes(id))window.nimWorkspace.close(id);
       else { window.nimWorkspace.open(id); window.trame.state.set('workspace_tabs',[...open,id]); }
     },
     reset() { restore(null); },

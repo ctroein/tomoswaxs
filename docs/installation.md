@@ -122,7 +122,7 @@ and the local login-service setup.
 
 ## Optional ForMAX model
 
-With a published model release configured, TomoSWAXS downloads its mesh bundle
+TomoSWAXS downloads the ForMAX mesh bundle
 when Sample surroundings or Endstation is first requested. It stores and verifies
 the files on the application host under
 `$XDG_DATA_HOME/tomoswaxs/beamline-models/formax/<version>` (default:
@@ -133,8 +133,3 @@ host and extract it into that version directory. `model.json` must be directly
 inside the directory. TomoSWAXS verifies the files against its release catalogue
 before using them. Alternatively, point `--beamline-model` to an existing
 prepared `model.json`; this takes precedence over downloading.
-
-The first public model release is being prepared. The source checkout can use
-local meshes in `data/3dmodel/formax-reduced`; without local meshes or a configured
-release, the equipment views use the schematic model. Release preparation is
-documented in [beamline-model.md](beamline-model.md#optional-model-downloads).

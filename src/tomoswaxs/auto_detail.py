@@ -208,8 +208,9 @@ class AutoDetail(SlabSlice):
             self.mapper.AddClippingPlane(plane)
 
     def slab_clip_planes(self,planes=None,crop=None):
-        """Full depth keeps the crop, independently of the centre-plane position."""
+        """Physical slab depth only; the view frustum never cuts the sample."""
         if planes is None:planes=self._detail_planes
+        planes=np.asarray(planes)[-2:]
         if float(self.state.detail_depth)<100:return planes
         bounds=np.asarray(self.crop_world_bounds(crop or self.state.crop_bounds)).reshape(3,2)
         corners=np.array(list(product(*bounds)))
@@ -218,6 +219,10 @@ class AutoDetail(SlabSlice):
         result[-2]=np.r_[normal,-depths.min()]
         result[-1]=np.r_[-normal,depths.max()]
         return result
+
+    def detail_region_planes(self):
+        """Load the part of the physical slab visible through the current camera."""
+        return np.vstack([self.detail_view_planes(report_depth=False)[:4],self.slab_clip_planes()])
 
     def detail_camera_key(self):
         camera=self.renderer.GetActiveCamera()
@@ -269,7 +274,7 @@ class AutoDetail(SlabSlice):
         if not force and not changed:return
         if changed:self._detail_changed_at=time.monotonic()
         self._detail_key=key
-        planes=self.slab_clip_planes()
+        planes=self.detail_region_planes()
         manual=tuple(map(tuple,self.state.crop_bounds))
         points=region_vertices(planes,self.crop_world_bounds(manual))
         required=enclosing_crop(points,self.render_source,manual)

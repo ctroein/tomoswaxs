@@ -73,8 +73,7 @@ class CameraControls:
         angle=0.
         if self.window.GetStereoRender():
             distance=max(camera.GetDistance(),1e-12)
-            # Wheel zoom changes the field of view; dolly changes distance.
-            # Scale the baseline with the visible span for both zoom mechanisms.
+            # Scale the baseline with visible span and camera distance.
             ratio=min(1.,self.camera_view_span()/(2*distance*math.tan(math.radians(15))))
             if self.state.has_volume:
                 world=self.camera_sample_points()
@@ -90,6 +89,79 @@ class CameraControls:
         if self.state.volume_loading or not self.state.has_volume or context!=self.state.sample_context:
             return
         self.reset_camera(True)
+
+    def zoom_limits(self):
+        """Finest-voxel magnification and a nondegenerate eye-to-target distance."""
+        camera=self.renderer.GetActiveCamera()
+        coordinate=max(1.,np.max(np.abs(camera.GetPosition())),np.max(np.abs(self.orbit_pivot())))
+        precision=max(1e-12,math.ulp(float(coordinate))*64)
+        if self.state.has_volume:
+            voxel=float(min(self.render_source.spacing))
+            bounds=np.asarray(self.crop_world_bounds(self.state.crop_bounds)).reshape(3,2)
+            fit=float(np.linalg.norm(np.ptp(bounds,axis=1)))/min(1.,max(1e-6,self.renderer.GetTiledAspectRatio()))
+            minimum=max(precision,min(max(1,self.renderer.GetSize()[1])*voxel/4,fit))
+            distance=max(precision,2*voxel)
+        else:
+            # Equipment without a volume has no voxel resolution to magnify.
+            minimum=max(precision,float(np.linalg.norm(np.ptp(np.asarray(self.beamline.bounds).reshape(3,2),axis=1)))*1e-6)
+            distance=max(precision,minimum/10)
+        return minimum,max(minimum,self.zoom_out_limit),distance
+
+    def zoom_target_geometry(self):
+        camera=self.renderer.GetActiveCamera()
+        pivot=self.orbit_pivot()
+        direction=np.asarray(camera.GetDirectionOfProjection())
+        depth=float((pivot-camera.GetPosition())@direction)
+        span=(2*camera.GetParallelScale() if camera.GetParallelProjection()
+              else 2*max(0.,depth)*math.tan(math.radians(camera.GetViewAngle()/2)))
+        return pivot,direction,depth,span
+
+    def zoom_camera(self,factor,*,dolly=True):
+        """Zoom about the derived centre, preserving its screen position and view direction."""
+        if not math.isfinite(factor) or factor<=0:return
+        camera=self.renderer.GetActiveCamera()
+        minimum,maximum,min_distance=self.zoom_limits()
+        pivot,direction,depth,span=self.zoom_target_geometry()
+        if depth<=0 or span<=0:
+            # A restored camera looking away from its target has no projection
+            # to preserve. Recover a view along its existing direction.
+            depth=max(min_distance,camera.GetDistance())
+            side=np.zeros(3)
+            span=(2*camera.GetParallelScale() if camera.GetParallelProjection()
+                  else 2*depth*math.tan(math.radians(camera.GetViewAngle()/2)))
+        else:
+            side=pivot-np.asarray(camera.GetPosition())-direction*depth
+        wanted=float(np.clip(span/factor,minimum,maximum))
+        ratio=wanted/span
+        if camera.GetParallelProjection():
+            new_depth=max(depth,min_distance)
+            camera.SetParallelScale(wanted/2)
+        else:
+            proportional_depth=depth*ratio if dolly else depth
+            new_depth=max(proportional_depth,min_distance)
+            if not dolly or new_depth!=proportional_depth:
+                camera.SetViewAngle(math.degrees(2*math.atan(wanted/(2*new_depth))))
+        position=pivot-direction*new_depth-side*ratio
+        camera.SetPosition(*position)
+        # Put the focal plane at the target depth without forcing an off-centre
+        # target onto the screen centre or changing the viewing direction.
+        camera.SetFocalPoint(*(position+direction*new_depth))
+        # A live slab's thickness follows zoom; track its newly derived centre.
+        shift=self.orbit_pivot()-pivot
+        camera.SetPosition(*(np.asarray(camera.GetPosition())+shift))
+        camera.SetFocalPoint(*(np.asarray(camera.GetFocalPoint())+shift))
+        self.reset_clipping_range()
+        self.sync_stereo_camera()
+
+    def camera_mouse_wheel(self,style,event):
+        exponent=style.GetMotionFactor()*style.GetMouseWheelMotionFactor()*.2
+        if event=='MouseWheelBackwardEvent':exponent=-exponent
+        style.StartDolly()
+        try:
+            self.zoom_camera(1.1**float(np.clip(exponent,-50,50)))
+            style.InvokeEvent(vtk.vtkCommand.InteractionEvent)
+            self.interactor.Render()
+        finally:style.EndDolly()
 
     def camera_heading(self):
         camera=self.renderer.GetActiveCamera()
@@ -126,7 +198,7 @@ class CameraControls:
     def orbit_pivot(self):
         """Derive the centre from current geometry; never retain an old pivot."""
         if self.state.beamline_visible and self._beamline_scope!='sample':
-            return np.asarray(self.beamline.bounds).reshape(3,2).mean(axis=1)
+            return self.equipment_focus()
         if not self.state.has_volume:return np.zeros(3)
         centre=self.visible_crop_centre()
         if float(self.state.detail_depth)>=100:return centre
@@ -183,14 +255,17 @@ class CameraControls:
 
     def camera_mouse_move(self,style,_event):
         mode=style.GetState()
-        if mode not in (vtk.VTKIS_ROTATE,vtk.VTKIS_SPIN):
+        if mode not in (vtk.VTKIS_ROTATE,vtk.VTKIS_SPIN,vtk.VTKIS_DOLLY):
             style.OnMouseMove();return
         if mode==vtk.VTKIS_SPIN and self.state.beamline_visible:return
         x,y=self.interactor.GetEventPosition()
         old_x,old_y=self.interactor.GetLastEventPosition()
         width,height=self.window.GetSize()
         if not width or not height:return
-        if mode==vtk.VTKIS_ROTATE:
+        if mode==vtk.VTKIS_DOLLY:
+            exponent=style.GetMotionFactor()*(y-old_y)/max(1.,height/2)
+            self.zoom_camera(1.1**float(np.clip(exponent,-50,50)))
+        elif mode==vtk.VTKIS_ROTATE:
             factor=20*style.GetMotionFactor()
             self.orbit_camera((old_x-x)*factor/width,(old_y-y)*factor/height)
         else:
