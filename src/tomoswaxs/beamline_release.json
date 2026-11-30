@@ -1,3 +1,22 @@
 {
-  "formax": null
+  "formax": {
+    "version": "v1",
+    "url": "https://github.com/ctroein/tomoswaxs/releases/download/models-v1/formax-v1.zip",
+    "size": 18006593,
+    "sha256": "f5d00b62c771d27292c90bc87f9e7c132c04778b71eda51d441a2533df014e73",
+    "files": {
+      "model.json": {
+        "size": 2323,
+        "sha256": "4dfb052fca08507e4ec8a5c64a4e6c4364ace941161aefc3b49a35ae95a66f65"
+      },
+      "station.vtp": {
+        "size": 14801597,
+        "sha256": "992f5569f68d2eb079a4ba6727641ca3091cc3e8c8a790f9af6d5317c6b01996"
+      },
+      "sample-area.vtp": {
+        "size": 3202351,
+        "sha256": "bedce76c94ff52008d9a3282c6d6b812d14099e7660f276418a02c7297aa82e0"
+      }
+    }
+  }
 }

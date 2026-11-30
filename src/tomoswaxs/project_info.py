@@ -8,7 +8,7 @@ def build_version():
     root=Path(__file__).resolve().parents[2]
     if (root/'.git').exists():
         try:
-            return subprocess.run(['git','-c',f'safe.directory={root}','describe','--always','--tags','--dirty'],
+            return subprocess.run(['git','-c',f'safe.directory={root}','describe','--always','--tags','--exclude=models-*','--dirty'],
                                   cwd=root,capture_output=True,text=True,check=True,timeout=2).stdout.strip()
         except (OSError,subprocess.SubprocessError):
             pass
