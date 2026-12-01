@@ -527,10 +527,36 @@ A related [VTK report](https://discourse.vtk.org/t/stereo-problem-with-gpu-volum
 describes unchanged per-eye ray origins. In the 9.7.2 sources, GPU volume
 perspective rays use `in_eyePosObjs` from the inverse model-view transform;
 parallel rays use the central camera direction. Built-in camera stereo instead
-applies a shear in the projection matrix. Investigate correcting per-eye ray
-geometry or explicit per-eye rendering before changing the strength model.
-Existing channel-swap/colour-pixel tests exercise anaglyph composition, not
-correct depth disparity. Add a depth-marker regression with the rendering fix.
+applies a shear in the projection matrix.
+
+`volume_shader.py` corrects GPU rays through the public shader-replacement hook
+on the sample's `vtkShaderProperty`. Unproject each fragment at two depths with
+the current eye's inverse projection, then transform the resulting direction
+into dataset coordinates using inverse model-view and volume transforms. Use
+an interior depth instead of the far plane to avoid near-zero homogeneous W.
+The proxy geometry supplies the ray entry point. Keep the parallel-direction
+uniform declaration because other generated VTK shader functions reference it.
+This leaves VTK's sampling, cropping, clipping and volume-aware depth peeling
+in place; the CPU mapper ignores the replacement. Install it when constructing
+the sample volume, including scenes rebuilt during rendering recovery.
+
+`test_volume_shader.py` compares rendered near/far marker disparities against
+CPU ray casting in perspective and parallel projection, with swapped eyes,
+sample rotation, cropping, frozen slabs and cameras inside the volume box.
+It also checks native/corrected mono agreement and opaque/transparent beam
+occlusion with stereo enabled. The initial five tests passed on the system renderer
+and NVIDIA RTX 4070 Laptop GPU on 2026-12-01. In the initial NVIDIA diagnostic,
+corrected perspective offsets were +2.57/−2.01 pixels versus CPU +2.55/−2.05;
+parallel offsets were +2.25/−2.25 versus CPU +2.27/−2.25 (nominal eye angle 2°).
+Repair diagnostics and timing scripts are under
+`../data/inspection/stereo-ray-repair-2026-12-01/`.
+An 800×600 NVIDIA comparison using the Bamboo CT at L3 (80.15 MiB), fixed
+sampling and three alternating native/corrected batches measured stereo frame
+medians of 16.90–17.32 ms native and 16.97–17.13 ms corrected. Mono medians were
+3.51–3.70 ms and 3.24–3.75 ms respectively. These are warmed rendering timings,
+excluding data loading, shader compilation and browser image delivery; they
+show no material overhead in this scene, rather than a general frame-rate
+guarantee.
 
 `stereo_projection()` replaces the old zoom/nearest-depth multipliers. Strength
 is the nominal eye angle S. With convergence distance C, the nominal baseline is
@@ -557,11 +583,41 @@ that changes `camera_view_span()` and feeds back into slab thickness and zoom.
 Camera bookmarks, crop/slab controls and ordinary framing keep their existing
 navigation state. The rendering-only camera does not persist in projects.
 
-`stereo_visible_depths()` intersects manual/content bounds, physical depth slab
-(including Freeze), and all six centre-camera frustum planes, then returns the
-positive near/far range. The estimate is geometric and conservative; it does
-not ray-cast opaque material. Build the frustum independently of the rendered
-eye, previous angle and loading resolution. Auto-detail side-plane padding uses
+`stereo_visible_depths()` uses `stereo_depth.py` to find the positive near/far
+range of opacity-bearing material in the resident rendered image. Intersect
+individual voxel interpolation-support boxes with the manual crop, physical
+depth slab (including Freeze), and all six centre-camera frustum planes.
+Empty space inside an enclosing box must never determine the disparity cap.
+This estimates possible opacity contributions, not visibility after occlusion
+by other material. Retain faint positive opacity without an arbitrary intensity
+epsilon. The linear opacity mapping gives exact scalar support; a nonlinear
+midpoint/sharpness setting conservatively retains its positive ramp segments.
+
+Cache packed occupancy in 8³ blocks per image geometry/scalar modification and
+opacity-function signature. Rebuilding identical transfer-function nodes must
+not invalidate it. Reject blocks before examining individual occupied voxels
+at the depth extremes; constrain search bounds by the crop/slab/frustum
+intersection to avoid repeatedly searching a whole slice boundary. Memoize the
+last geometric query, with no history-dependent smoothing. Camera navigation
+needs no source reads or occupancy rebuild. A resident-image replacement or
+opacity-mapping change invalidates occupancy.
+
+The empty-padding close-up regression in `test_volume_shader.py` checks both
+projections, preserved signed disparity against CPU rendering, opacity changes
+and cache reuse. `test_stereo_depth.py` checks sparse blocks, clipping, negative
+intensities, exact-zero/faint opacity and empty intersections. On 2026-12-01 the
+reproduced Bamboo close-up changed from 0.00082° to 0.904°; its supported material
+starts 419 µm away, rather than at the 0.8 µm near clipping plane. For an 80 MiB
+L3 array, occupancy construction plus the initial query took 57 ms; changed-view
+queries had a 4.4 ms median (24.6 ms maximum over 24 positions), and repeated
+identical queries took 0.34 ms. Packed occupancy used 0.32 MiB for that sample.
+Diagnostics are under `../data/inspection/stereo-cap-2026-12-01/`.
+An alternative discussed for a later change is clipping very near material
+instead of reducing the whole scene's stereo separation. The current policy
+still caps disparity after computing the material depth range.
+
+Build the frustum independently of the rendered eye and previous angle.
+Auto-detail side-plane padding uses
 max tan(A/2) |C − z| over source-crop depths, covering both rendering frusta.
 
 `test_stereo.py` covers near/far caps in both projection modes, unchanged nominal

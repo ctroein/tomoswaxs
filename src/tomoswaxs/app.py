@@ -24,6 +24,7 @@ from .camera import CameraControls
 from .beamline import BeamlineContext
 from .beamline_download import BeamlineDownloads
 from .rendering import create_render_window, device_option, reinitialise_graphics
+from .volume_shader import install_volume_ray_correction
 from .volume_bounds import transparent_crop
 
 
@@ -372,6 +373,7 @@ class Demo(BeamlineDownloads, BeamlineContext, CameraControls, SaxsWorkflow, Vol
         self.sample = vtk.vtkVolume()
         self.sample.SetMapper(mapper)
         self.sample.SetProperty(prop)
+        install_volume_ray_correction(self.sample)
         self.set_image_data()
         self.renderer = vtk.vtkRenderer()
         self.renderer.SetUseDepthPeeling(True)

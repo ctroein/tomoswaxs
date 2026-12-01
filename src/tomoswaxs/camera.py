@@ -161,9 +161,9 @@ class CameraControls:
         self._stereo_main_camera=None
 
     def stereo_visible_depths(self):
-        """Positive camera depths of the crop/slab inside the visible frustum."""
-        from .auto_detail import region_vertices
-        camera=self.renderer.GetActiveCamera()
+        """Visible opacity-bearing material, including interpolation support."""
+        from .stereo_depth import material_depths
+        camera=self._stereo_main_camera or self.renderer.GetActiveCamera()
         centre_camera=vtk.vtkCamera();centre_camera.DeepCopy(camera)
         centre_camera.SetEyeAngle(0.)
         coefficients=[0.]*24
@@ -173,13 +173,16 @@ class CameraControls:
         slab=(self._detail_frozen if self._detail_frozen is not None
               else self.depth_slab_planes(report_depth=False))
         constraints=np.vstack([planes @ pose,self.slab_clip_planes(slab)])
-        points=region_vertices(constraints,self.camera_sample_bounds())
-        if not len(points):return None
-        world=(np.column_stack([points,np.ones(len(points))]) @ pose.T)[:,:3]
-        depths=(world-np.asarray(camera.GetPosition())) @ np.asarray(camera.GetDirectionOfProjection())
+        direction=np.asarray(camera.GetDirectionOfProjection())
+        # Express axial depth as an affine function in image coordinates.
+        image_direction=pose[:3,:3].T@direction
+        image_position=pose[:3,:3].T@(np.asarray(camera.GetPosition())-pose[:3,3])
+        depths=material_depths(self).depth_range(constraints,
+            self.crop_world_bounds(self.state.crop_bounds),image_position,image_direction)
+        if depths is None:return None
         near,far=camera.GetClippingRange()
         # Intersection tolerance can place vertices just outside a clip plane.
-        return max(near,float(depths.min())),min(far,float(depths.max()))
+        return max(near,depths[0]),min(far,depths[1])
 
     def receive_beam_view(self,context=None):
         if self.state.volume_loading or not self.state.has_volume or context!=self.state.sample_context:
