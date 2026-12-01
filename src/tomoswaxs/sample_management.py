@@ -15,7 +15,7 @@ class SampleManagement:
             rows.append(dict(id=sample['id'],name=sample['name'],
                              ct='No CT image' if ct.get('kind') in ('synthetic','none') else ct.get('url',ct.get('path','')),
                              scattering=('Not loaded' if scattering.get('kind') in ('synthetic','none') else
-                                         f"{len(scattering.get('scans',[]))} integrated SAXS scans" if scattering.get('kind')=='formax-integrated' else
+                                         f"{len(scattering.get('scans',[]))} integrated SWAXS scans" if scattering.get('kind')=='formax-integrated' else
                                          scattering.get('path','Not specified')),
                              active=sample['id']==self.active_sample_id))
         sources=[]

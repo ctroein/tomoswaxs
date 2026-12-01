@@ -270,7 +270,7 @@ coordinates to world coordinates so Freeze remains attached to the sample.
 The Depth slider scales thickness logarithmically relative to view height; its
 last position covers the manual crop's full depth. Perspective and orthographic
 cameras share the same planning path, including voxel spacing and sample pose.
-Depth centre maps linearly between the minimum and maximum projected depths
+Slice position maps linearly between the minimum and maximum projected depths
 of the manual crop corners. The slab centre at 0% is their midpoint. Thickness
 is independent of that position. Persist `position_reference: "crop"` alongside
 `position`; legacy focal-relative positions are converted after camera restore.
@@ -278,7 +278,7 @@ Frozen image-frame depth planes retain their physical placement. The renderer
 applies only the two depth clipping planes, alongside the manual XYZ crop.
 `detail_region_planes()` combines those physical planes with the current camera
 frustum solely for loading coverage, including while frozen. The four side
-planes saved in older/current frozen records supply the Centre plane's fixed
+planes saved in older/current frozen records supply the Slice panel's fixed
 orientation basis; they must not become permanent cuts in the displayed sample
 or restrict later data coverage to the old view.
 At Full depth, `slab_clip_planes()` bounds volume clipping and automatic loading
@@ -292,13 +292,14 @@ array. Leaving Auto detail stops its scheduler and restores whole-crop loading
 without resetting depth, position or Freeze. The optional `volume.auto_detail`
 record also stores non-default slab settings when `enabled` is false, preserving
 existing project-file compatibility.
-The OME-Zarr chooser combines Auto, Auto detail and explicit levels. The client
-maps its `detail` option to `level: "auto", detail_enabled: true` in one volume
-request; persisted level values remain `auto` or integers. The server stops old
+The OME-Zarr chooser offers Automatic and explicit levels. Automatic uses the
+view-dependent detail scheduler. Persisted level values remain `auto` or integers;
+legacy `auto` records enable that scheduler regardless of the old
+`auto_detail.enabled` flag, preserving their slab settings. The server stops old
 detail work when switching policies and retains depth/Freeze. UI labels are
-Depth centre and Centre plane; internal `detail_position` and `slice` identifiers
-remain stable. The eye button toggles the existing panel ID and opens it beside
-the main volume, retaining access to the controls. Stored Dockview titles are
+Slice thickness, Slice position and Slice; internal `detail_position` and `slice` identifiers
+remain stable. The eye button toggles the existing panel ID and defaults to the left of
+the SWAXS 1D panel, retaining access to the controls. Stored Dockview titles are
 normalised during restoration.
 
 Browser-local depth-centre drafts reject stale acknowledgements. Crop reset batches all three client drafts and
@@ -495,6 +496,81 @@ supplies the remaining permitted magnification. Parallel zoom keeps target
 depth and changes scale/transverse framing. Without a volume, equipment limits
 use a small fraction of its physical size instead of an invented voxel size.
 The existing `zoom_out_limit` still bounds maximum span.
+
+`assets/stereo.js` owns client-only `draft_stereo_*` controls. Submit enabled,
+strength and eye swap as one `stereo` item through `nimUpdates`; the
+`nim_stereo` RPC validates and applies that tuple with one rendering update.
+Ordinary Trame state flushes wait while RPCs are busy and can starve during
+continuous camera playback. Keep glasses controls off that path. Server
+acknowledgements reconcile drafts only when they match the latest selection.
+Browser preference restoration uses the same queue. `tests/stereo.cjs` covers
+continuous camera traffic, coalescing, old acknowledgements and preference
+restoration; `test_stereo.py` checks atomic application and rendered output.
+
+The glasses popup displays `stereo_status` and the actual `stereo_eye_angle`,
+updated at render time. Distinguish glasses off, zero strength, renderer off,
+missing visible region, and activation of the projected-disparity cap. A
+nonzero camera angle does not prove that the rendered images contain valid
+depth cues.
+
+A depth-marker diagnostic on 2026-12-01 exposed a GPU volume stereo defect with
+VTK 9.7.2, also reproduced on the NVIDIA RTX 4070 Laptop GPU. At camera distance 2, two markers at Z=±0.23 gave red-minus-cyan
+centroid offsets +2.23/−1.76 pixels as surface geometry and +2.17/−1.73 with
+CPU volume ray casting. The GPU volume path gave +2.88/+2.88: essentially a
+whole-image shift instead of the expected depth-dependent disparity. Both
+perspective and parallel GPU volume rendering showed the problem. Keep the
+CPU rendering comparison diagnostic; no application fallback was introduced.
+Diagnostics are under `../data/inspection/stereo-depth-model-2026-12-01/`.
+The camera-matrix values originally sampled after rendering had stereo disabled
+and are not a valid reference; use the measured surface/CPU images.
+A related [VTK report](https://discourse.vtk.org/t/stereo-problem-with-gpu-volume-mappers/7512)
+describes unchanged per-eye ray origins. In the 9.7.2 sources, GPU volume
+perspective rays use `in_eyePosObjs` from the inverse model-view transform;
+parallel rays use the central camera direction. Built-in camera stereo instead
+applies a shear in the projection matrix. Investigate correcting per-eye ray
+geometry or explicit per-eye rendering before changing the strength model.
+Existing channel-swap/colour-pixel tests exercise anaglyph composition, not
+correct depth disparity. Add a depth-marker regression with the rendering fix.
+
+`stereo_projection()` replaces the old zoom/nearest-depth multipliers. Strength
+is the nominal eye angle S. With convergence distance C, the nominal baseline is
+B = 2 C tan(S/2). At each visible depth z, predicted horizontal disparity is
+f B |1/z − 1/C| for perspective, where f is the pixel focal length; in parallel
+projection it is p B |1 − z/C|, where p is pixels per world unit. Evaluate both
+near and far limits and reduce B only when the maximum exceeds 2% of viewer
+width (`STEREO_DISPARITY_FRACTION`, an initial tuning value). Field of view,
+parallel scale and viewport size enter through these projection formulas.
+A plane at convergence retains the nominal eye angle regardless of zoom.
+
+Convergence is the camera-axis depth of the existing crop/slab centroid (the
+orbit pivot). If that centre is behind the camera, use a positive visible-depth
+midpoint: harmonic for perspective, arithmetic for parallel. Empty visible
+regions retain an explicit zero-angle diagnostic. These calculations are pure
+functions of current geometry; no previous convergence value is retained.
+
+`begin_stereo_render()` uses a separate camera clone with the same position,
+viewing direction, up vector, lens and parallel scale, but with its focal depth
+at convergence. It runs after ordinary render-start calculations (priority −1).
+`end_stereo_render()` restores the navigation camera before other end observers
+(priority +1). Never rebase the navigation focal point to implement convergence:
+that changes `camera_view_span()` and feeds back into slab thickness and zoom.
+Camera bookmarks, crop/slab controls and ordinary framing keep their existing
+navigation state. The rendering-only camera does not persist in projects.
+
+`stereo_visible_depths()` intersects manual/content bounds, physical depth slab
+(including Freeze), and all six centre-camera frustum planes, then returns the
+positive near/far range. The estimate is geometric and conservative; it does
+not ray-cast opaque material. Build the frustum independently of the rendered
+eye, previous angle and loading resolution. Auto-detail side-plane padding uses
+max tan(A/2) |C − z| over source-crop depths, covering both rendering frusta.
+
+`test_stereo.py` covers near/far caps in both projection modes, unchanged nominal
+angles for thin depth ranges, actual surface-image disparity, convergence and
+slab-thickness independence, return from a complete rendered orbit, and anaglyph
+composition. `GetCompositeProjectionTransformMatrix` and `GetFrustumPlanes`
+disable stereo for picking; compose `GetProjectionTransformMatrix` with the
+view matrix when testing the actual per-eye frusta.
+
 
 The render-start guard also constrains restored/programmatic lens/scale changes
 and degenerate focal distances, without relying on previous camera state. It
@@ -734,7 +810,11 @@ to 1×1, storing splitter sizes and floating positions as fractions;
 Legacy pixel layouts migrate through the same conversion. Old splitter percentages are used
 as initial proportions. The workspace and preferences scripts signal readiness
 explicitly because Trame may load them in either order. Layout remains local to
-the browser, separate from project and sample state.
+the browser, separate from project and sample state. Show beam and the stereo
+enabled/strength/swap choices, crop units, Log I and the SWAXS X-position lock
+also persist in browser preferences and are applied
+to the shared renderer when the page loads. Invalid strength edits retain the
+last valid saved value.
 
 Explicit closes through the tab button or panel toggle record the group, tab
 index and neighbouring panels in `nimClosedPanels` layout metadata. Reopening

@@ -80,7 +80,8 @@ class VolumeViewing(AutoDetail):
         self._render_spec=dict(crop=self.render_source.crop_bounds(volume.crop if volume else None),
                                level=volume.requested_level if volume else 'auto')
         self.publish_crop(self._render_spec)
-        self.state.update(render_error='',render_level=str(self._render_spec['level']))
+        self.state.update(render_error='',render_level=str(self._render_spec['level']),
+                          detail_enabled=volume is not None and self._render_spec['level']=='auto')
         self.refresh_level_options(self._render_spec['crop'])
         if volume is not None:
             self.update_render_summary(volume)
@@ -108,8 +109,7 @@ class VolumeViewing(AutoDetail):
     def refresh_level_options(self, crop, level=None):
         options=self.render_source.level_options(float(self.state.volume_preview_mib),crop)
         automatic=next((o['level'] for o in options if o['fits']),len(options)-1)
-        items=[dict(value='auto',label=f'Auto (base L{automatic})',disabled=False)]
-        items.append(dict(value='detail',label='Auto detail',disabled=False))
+        items=[dict(value='auto',label='Automatic',disabled=False)]
         for item in options:
             dimensions='×'.join(map(str,item['shape'][::-1]))
             spacing=' × '.join(f'{s*1000:g}' for s in item['spacing'])
@@ -143,8 +143,7 @@ class VolumeViewing(AutoDetail):
         try:
             crop=self.render_source.crop_bounds(spec['crop'])
             level=spec.get('level','auto')
-            enabled=bool(spec.get('detail_enabled',self.state.detail_enabled))
-            if enabled:level='auto'
+            enabled=level=='auto'
             level='auto' if level=='auto' else int(level)
             budget=float(spec['limit'])
             options=self.render_source.level_options(budget,crop)
@@ -152,8 +151,8 @@ class VolumeViewing(AutoDetail):
                 raise ValueError('Choose an available resolution level.')
             notice=''
             if level!='auto' and not options[level]['fits']:
-                notice=f'Level {level} exceeds the voxel array size limit for this crop. Switched to Auto.'
-                level='auto'
+                notice=f'Level {level} exceeds the voxel array size limit for this crop. Switched to Automatic.'
+                level='auto';enabled=True
             if not enabled and (self.state.detail_enabled or self._detail_plan is not None):self.stop_detail_loading()
             self.state.update(detail_enabled=enabled,volume_preview_mib=budget,render_level=str(level),render_error=notice)
             self.publish_crop(dict(crop=crop,level=level),drafts=False)

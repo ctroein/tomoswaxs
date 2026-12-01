@@ -1,6 +1,6 @@
 /* Dockview layout and panel lifecycle stay local to this browser. */
 (() => {
-  const panels={volume:{title:'µCT volume',template:'nim_volume'},iq:{title:'SAXS 1D',template:'nim_iq'},cake:{title:'SAXS cake',template:'nim_cake'},crop:{title:'Crop and resolution',template:'nim_crop'},saxs:{title:'SAXS measurements',template:'nim_saxs'},slice:{title:'Centre plane',template:'nim_slice'}};
+  const panels={volume:{title:'µCT volume',template:'nim_volume'},iq:{title:'SWAXS 1D',template:'nim_iq'},cake:{title:'SWAXS cake',template:'nim_cake'},crop:{title:'Crop and resolution',template:'nim_crop'},saxs:{title:'SWAXS measurements',template:'nim_saxs'},slice:{title:'Slice',template:'nim_slice'}};
   const legacyPanels={...panels,resolution:{title:'Resolution',template:'nim_resolution'}};
   function validLayout(layout) {
     if (!layout || !['HORIZONTAL','VERTICAL'].includes(layout.grid?.orientation) ||
@@ -225,6 +225,7 @@
     const child=event.window;
     stylePopout(child);
     const detach=window.nimBeam.attach(child.document);
+    const detachLimit=window.nimArrayLimit?.attach(child.document);
     const resize=()=>window.dispatchEvent(new Event('resize'));
     child.addEventListener('resize',resize);
     let disposed=false;
@@ -232,7 +233,7 @@
       if(disposed) return;
       disposed=true;
       child.removeEventListener('pagehide',cleanup);
-      detach(); child.removeEventListener('resize',resize);
+      detach(); detachLimit?.(); child.removeEventListener('resize',resize);
       popouts.delete(child);
     };
     child.addEventListener('pagehide',cleanup,{once:true});

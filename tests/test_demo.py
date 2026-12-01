@@ -72,7 +72,7 @@ class DemoChecks(unittest.TestCase):
         app=self.app
         app.receive_pose(dict(beam_x=-400,beam_y=200,angle=60),True)
         self.assertEqual(app.signal[2].size,0)
-        self.assertEqual(app.curve_figure.layout.annotations[0].text,'No SAXS data loaded')
+        self.assertEqual(app.curve_figure.layout.annotations[0].text,'No SWAXS data loaded')
         np.testing.assert_allclose(np.array([app.sample.GetMatrix().GetElement(i,j)
                                             for i in range(3) for j in range(3)]).reshape(3,3),
                                    sample_rotation('y',60))
@@ -89,6 +89,12 @@ class DemoChecks(unittest.TestCase):
         app.signal_kind='measured'
         app.signal=(np.array([.1,.2,.3]),np.array([1.,3.]),np.array([[1.,2.,3.],[4.,5.,6.]]),np.array([2.,3.,4.]))
         app.update_plots()
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        with patch.object(app,'saxs_scans',[SimpleNamespace(q_unit='1/angstrom')]):
+            app.update_plots()
+            for figure in (app.curve_figure,app.cake_figure):
+                self.assertEqual(figure.layout.xaxis.title.text,'q (1/Å)')
         figures=(app.curve_figure,app.cake_figure)
         traces=(app.curve_figure.data[0],app.cake_figure.data[0])
         app.receive_pose({'angle':41},True)

@@ -508,7 +508,7 @@ def directory_entries(directory,projects=False,directories_only=False,scattering
         elif is_directory:
             kind = 'Directory'
         elif scattering and path.name.endswith('_eiger_integrated.h5'):
-            kind = 'Integrated SAXS scan'
+            kind = 'Integrated SWAXS scan'
         elif not projects and not scattering and path.suffix.lower() in ('.tif','.tiff'):
             kind = 'TIFF volume'
         elif not projects and not scattering and path.suffix.lower() in ('.h5','.hdf5'):

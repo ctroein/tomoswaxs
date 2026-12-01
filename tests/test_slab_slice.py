@@ -179,6 +179,6 @@ class SlabSliceChecks(unittest.TestCase):
     def test_invalid_position_and_stale_context(self):
         app=self.app()
         app.receive_auto_detail(dict(enabled=True,depth=20,position=101),app.state.sample_context)
-        self.assertIn('Depth centre',app.state.render_error)
+        self.assertIn('Slice position',app.state.render_error)
         app.receive_auto_detail(dict(enabled=True,depth=20,position=50),'stale')
         self.assertEqual(app.state.detail_position,0)

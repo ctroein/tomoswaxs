@@ -61,7 +61,7 @@ module.exports=async function checkCrop(){
   assert.equal(calls.at(-1)[1].enabled,false,'Depth edits remain available with automatic detail off');
   assert.equal(calls.at(-1)[1].position,15);
   values.volume_preview_mib=64;
-  window.nimCrop.level('detail');
+  window.nimCrop.level('auto');
   assert.equal(calls.at(-1)[0],'volume');
   assert.equal(calls.at(-1)[1].detail_enabled,true);
   assert.equal(calls.at(-1)[1].level,'auto');

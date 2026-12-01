@@ -1,6 +1,6 @@
 # TomoSWAXS user guide
 
-TomoSWAXS lets you explore a sample’s 3D CT image alongside its SAXS measurements.
+TomoSWAXS lets you explore a sample’s 3D CT image alongside its SWAXS measurements.
 
 The **Scene** menu selects one of three levels. **Sample**, the default,
 shows the CT sample and its measured beam. **Sample surroundings** adds nearby detectors,
@@ -43,7 +43,7 @@ The file chooser shows files on the computer running TomoSWAXS. When you access
 a remotely hosted application, your data must be accessible on that computer.
 The chooser retains symlink paths while you navigate. **Filter** lists names and
 patterns together, such as **Projects (project.json)** or **TIFF (*.tif, *.tiff)**.
-Opening a project, CT image or SAXS scan selects the corresponding filter.
+Opening a project, CT image or SWAXS scan selects the corresponding filter.
 Choose **All files (*)** to show other files, or **Custom pattern…** to enter a
 pattern such as `recon*`. Separate multiple custom patterns with semicolons.
 Directories remain visible for navigation.
@@ -54,7 +54,7 @@ work begun this way, choose **Project → New project → Include current sample
 
 ## Explore the sample
 
-The **µCT volume** panel shows the sample, with a beam when SAXS data are attached.
+The **µCT volume** panel shows the sample, with a beam when SWAXS data are attached.
 Click and drag to turn the view, scroll to zoom, and hold Shift while dragging
 to pan. Ctrl-drag rolls the sample view; Shift+Ctrl-drag zooms. With beamline
 equipment visible, orbiting keeps laboratory Y upright and stops before flipping
@@ -88,7 +88,7 @@ wrap around at ±180°. The play button starts continuous camera rotation; the
 same button pauses it. The adjustments button beside it sets the update
 frequency and angular step, and shows the resulting time per revolution.
 
-Choose the beam position and sample rotation in **SAXS measurements** to browse
+Choose the beam position and sample rotation in **SWAXS measurements** to browse
 the acquired data. The lock button beside X keeps the approximate X coordinate
 as rotation changes, selecting the nearest acquired position at each angle.
 With the lock off, rotation changes keep the measurement index.
@@ -96,7 +96,7 @@ You can also hold **Alt+Shift** and drag with the left mouse
 button in the volume to position the beam. Its colour fades from light at the
 origin to dark downstream.
 
-In **SAXS measurements**, **Show beam** controls beam visibility.
+In **SWAXS measurements**, **Show beam** controls beam visibility. This choice is remembered in the browser.
 **Beam size → Radius (µm)** sets the displayed beam’s horizontal and vertical
 radii.
 
@@ -107,9 +107,9 @@ camera view together. Selecting a saved name restores that combination and
 pauses rotation. Saved views belong to the sample and are retained in its
 project. **Saved views → Default camera** restores the initial viewpoint.
 
-## Read the SAXS panels
+## Read the SWAXS panels
 
-**SAXS 1D** shows intensity I(q) against scattering coordinate q. **SAXS cake**
+**SWAXS 1D** shows intensity I(q) against scattering coordinate q. **SWAXS cake**
 shows intensity against q and azimuth φ. With measured data attached, both plots
 come from the same selected measurement; I(q) is the supplied integrated curve.
 Grey cake bins indicate missing data, including regions without detector
@@ -126,15 +126,15 @@ its axis ranges.
 The plots remain empty until scattering data are attached. **Sample → Sample settings**
 identifies the current data sources.
 
-## Browse measured SAXS
+## Browse measured SWAXS
 
-Choose **Sample → Load SAXS scans…**.
+Choose **Sample → Load SWAXS scans…**.
 Select an integrated `scan-XXXX_eiger_integrated.h5` file, or choose **Load scans
 in this directory** to attach the scans together. The corresponding motor
 metadata must be in `Metadata/scan-XXXX.h5` beside the integrated files. The
 reader supports integrated data from ForMAX X/rotation mesh scans.
 
-The **SAXS measurements** panel is below **Crop and resolution** on the right. Select a
+The **SWAXS measurements** panel is below **Crop and resolution** on the right. Select a
 scan under **Scan / Y**, then choose X and rotation with the list spinboxes or
 sliders. Arrow keys and the −/+ buttons step between acquired values. Typed
 values are accepted only when present in the selected scan. Both plots follow
@@ -190,31 +190,30 @@ Switching units preserves the crop.
 The end index is exclusive: X from 40 to 120 selects 80 voxels. Use the paired
 slider handles or enable **3D handles** to adjust the box in the volume view.
 
-Choose **Auto detail** under **OME-Zarr level** to concentrate the loaded data on
+Choose **Automatic** under **OME-Zarr level** to concentrate the loaded data on
 the current view. Zooming in can then reveal finer OME-Zarr levels. Manual Crop remains the
 outer boundary. Existing detail stays visible during movement; newly exposed
 regions load progressively from coarse to fine.
 
-**Depth** controls the slab thickness at either a fixed OME-Zarr level or with
-Auto detail. With Auto detail, the slab also determines the region used to load
+**Slice thickness** controls the slab thickness at either a fixed OME-Zarr level or with
+Automatic. With Automatic, the slab also determines the region used to load
 finer data. Move
 left for a thinner region; the thickness in µm follows zoom. **Full** includes
-the entire manual crop along the viewing direction. At Full depth, Depth centre
-moves the 2D centre plane, with its controls available while that panel is visible.
-**Depth centre** runs from the near edge (−100%) to the far edge (+100%) of
-the XYZ crop along the viewing direction. The reset button returns to its
-midpoint, 0%. Empty space inside the crop remains part of this range.
-The eye button opens or closes **Centre plane**.
+the entire manual crop along the viewing direction. At Full thickness, Slice position
+moves the 2D slice, with its controls available while that panel is visible.
+**Slice position** runs from the near edge (−100%) to the far edge (+100%) of
+the XYZ crop along the viewing direction. The arrows-to-middle button returns to its midpoint, 0%. Empty space inside the crop remains part of this range.
+The eye button opens or closes **Slice**.
 While orbiting, a thin
 region turns with the camera and reveals different sections through its centre.
 Use **Freeze region** to hold the slab's position, thickness and orientation on
 the sample and examine that same material from other directions. **Unfreeze region** resumes following the
 camera. Panning moves the viewing centre.
 
-Open **View → Tabs → Centre plane** for a 2D section through the middle of
+Open **View → Tabs → Slice** for a 2D section through the middle of
 the slab. Dock it beside the volume or open it in a separate window using its
 tab icon. The section follows the slab's position and orientation. Freeze region
-holds both on the sample. Changing Depth changes the slab thickness while
+holds both on the sample. Changing Slice thickness changes the slab thickness while
 keeping its centre plane. The section reads OME-Zarr independently, selecting
 its resolution from its own zoom and panel size. Its tab shows the source level;
 L0 is full resolution. While finer data loads, a preview of the requested plane
@@ -233,13 +232,12 @@ anchor. Fine detail is retained during panning; newly exposed areas load as need
 
 **Resolution** chooses how much image detail to load. OME-Zarr images can contain
 several resolutions: level 0 is full resolution, and higher levels contain
-progressively fewer voxels. **Auto** chooses the finest detail that fits the
-**Voxel array limit (MiB)** for the selected crop. Reducing the crop can
-therefore make finer detail available.
+progressively fewer voxels. **Automatic** adapts the resolution to the visible region within the
+**Voxel array limit (MiB)**. Zooming in can therefore reveal finer detail.
 
 The size limit is the memory occupied by the loaded voxel array. Total
 application memory also includes cached image chunks, rendering and temporary
-arrays during loading. **Loaded**
+arrays during loading. **Rendered**
 reports the resolution actually being displayed, including any further
 subsampling needed to fit the limit.
 
@@ -249,7 +247,7 @@ with the depth slab. At Full depth it uses the crop centre; without cropping,
 that is the centre of the volume. If a frozen slab lies outside the crop,
 rotation uses the crop centre. Panning changes the framing.
 Choose **Saved views → Default camera** to recentre and fit the crop. The project
-remembers crop, resolution, Auto detail, depth and frozen-region settings per sample.
+remembers crop, resolution, Automatic, depth and frozen-region settings per sample.
 
 ## Open and import CT volumes
 
@@ -323,15 +321,15 @@ automatically repair external references. External datasets must remain accessib
 use **Project → Project settings → Locate CT image…** to find the existing OME-Zarr folder again. The dialog shows the sample and
 stored CT path. Relinking does not import a raw TIFF or HDF5 file.
 
-SAXS scan records contain separate paths for the integrated HDF5 and motor
-metadata files. There is no bulk path repair or dedicated SAXS relink action.
-Reattaching scans through Load SAXS scans replaces their file references;
+SWAXS scan records contain separate paths for the integrated HDF5 and motor
+metadata files. There is no bulk path repair or dedicated SWAXS relink action.
+Reattaching scans through Load SWAXS scans replaces their file references;
 manual `project.json` edits should be made while the project is closed.
 
 An imported CT image opens from its OME-Zarr alone. The original TIFF/HDF5 path
 is retained as import provenance in the Zarr metadata, not as a required source
 for viewing. Separate CT motor-reference metadata can be used to initialize
-CT/SAXS placement; that is distinct from the original CT voxel file.
+CT/SWAXS placement; that is distinct from the original CT voxel file.
 
 The default voxel array size limit is 256 MiB. A saved browser preference or
 `--preview-mib` can override it.
@@ -345,8 +343,8 @@ analysis tools will require an active project.
 Drag panel tabs to an edge to split the workspace, or onto another tab strip to
 group panels. The **Tabs** section of **View** opens and closes panels.
 Reopened panels return to their former tab group or beside a surviving neighbour.
-If neither is available, the default position is used. Centre plane defaults to
-the left of SAXS 1D.
+If neither is available, the default position is used. Slice defaults to
+the left of SWAXS 1D.
 **View → Restore default layout** resets their arrangement.
 Shift-drag creates a floating panel inside the page.
 
@@ -364,33 +362,34 @@ The **Settings** gear provides color theme, text size, plot font size, the voxel
 as panel arrangement and is enabled by default. Changes to the limit in Crop and resolution are remembered too.
 The size sliders apply changes when released. Plot font size is a percentage of
 interface text size; 100% uses matching sizes.
-These preferences are saved in the browser. A remembered layout restores detached
+These preferences are saved in the browser, along with crop units, Log I and
+the SWAXS X-position lock. A remembered layout restores detached
 panels inside the main window when the page is reloaded.
 
-### Transparent margins in Auto
+### Transparent margins in Automatic
 
-Auto resolution and Auto detail omit fully transparent outer planes from the
+Automatic omits fully transparent outer planes from the
 loaded array sent to VTK. Each face is scanned only until a potentially visible
 plane is found, with one extra voxel retained for interpolation. The test uses
 the current opacity mapping's zero-opacity boundary, not a fixed numerical
 near-zero tolerance. Float32 scalar values, including values much smaller than
 one, remain unchanged. Nonfinite values are retained conservatively.
 
-The bounds found at the initial Auto level are mapped to full-resolution image
-coordinates, retaining that level's interpolation margin. Auto then loads the
+The bounds found at the initial coarse level are mapped to full-resolution image
+coordinates, retaining that level's interpolation margin. It then loads the
 finest stored level that fits those bounds within its array budget, making at
-most one refinement read. Auto detail uses its existing reservation for a
+most one refinement read. Automatic uses its existing reservation for a
 retained overview. Fully transparent arrays stop refinement.
 
 Changing the colour mapping reconsiders the original coverage at the base
 resolution, so previously excluded material can return. The manual crop and
 source files remain unchanged. Small features absent from the coarse image can
-be excluded by this approximation; select an explicit level without Auto detail
-to inspect the full selected region. A later Auto-detail zoom outside the
+be excluded by this approximation; select an explicit level without Automatic
+to inspect the full selected region. A later Automatic zoom outside the
 refined box requests fresh data when the new target is finer than the original
 coarse check.
 
-The Auto selector reports its base level. **Rendered** gives the actual array
+**Rendered** gives the actual array
 dimensions, source level and size sent to VTK. A refinement read can temporarily overlap the previous array in memory, and decoding caches and
 VTK allocations are additional to the array budget.
 
@@ -398,13 +397,16 @@ VTK allocations are additional to the array budget.
 
 Open **3D glasses** beside **Beam view** and enable **Red–cyan 3D glasses**.
 Use red over the left eye and cyan over the right, or select **Swap eyes** for
-the opposite arrangement. Strength ranges from 0 to 5; zero uses the ordinary view. Separation follows
-the visible view size when zooming and reduces as the foreground approaches
-the camera. A modest strength is usually easier to fuse.
+the opposite arrangement. Strength sets the nominal eye angle in degrees, from
+0 to 5; zero uses the ordinary view. The convergence plane, where the two eye
+images coincide, follows the centre of the cropped sample or slab. Projected
+separation at the near and far depth limits is capped at 2% of the viewer width.
+The live status shows the effective eye angle and whether that cap is active. It
+also identifies zero strength, disabled glasses, or a missing visible sample region.
 
-Stereo affects the 3D image, including the beam and axes, while the SAXS plots
+Stereo affects the 3D image, including the beam and axes, while the SWAXS plots
 retain their normal colours. The stereo image uses brightness rather than the
 normal colour mapping's hues. It renders two eye views and can be slower,
-particularly with CPU rendering. Controls apply to the running server instance
-and are not saved with the project. Auto detail expands its loading region for
+particularly with CPU rendering. The enabled state, strength and Swap eyes
+choice are remembered in the browser. Automatic expands its loading region for
 both eyes; a frozen region remains fixed until unfrozen.

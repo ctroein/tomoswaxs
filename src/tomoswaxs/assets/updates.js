@@ -37,6 +37,7 @@
     ? window.trame.trigger('nim_beam_position',[...value,context])
     : kind === 'volume' ? window.trame.trigger('nim_volume_view',[value,context])
     : kind === 'detail' ? window.trame.trigger('nim_auto_detail',[value,context])
+    : kind === 'stereo' ? window.trame.trigger('nim_stereo',[value])
     : kind === 'saxs' ? window.trame.trigger('nim_saxs_selection',[value,context])
     : kind === 'camera' ? (value.action === 'beam-view'
       ? window.trame.trigger('nim_beam_view',[context])

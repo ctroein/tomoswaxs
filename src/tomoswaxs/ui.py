@@ -18,7 +18,7 @@ class ApplicationUI:
         with quasar.QMenu(target='#sample-menu',auto_close=True,classes='project-menu'):
             html.Button('Open sample…',id='open-volume',click=self.open_volume_picker,
                         disabled=('volume_loading',),raw_attrs=['role="menuitem"'])
-            html.Button('Load SAXS scans…',click=self.open_saxs_picker,
+            html.Button('Load SWAXS scans…',click=self.open_saxs_picker,
                         disabled=('!has_sample || volume_loading',),raw_attrs=['role="menuitem"'])
             html.Button('Sample settings',click='window.nimCoordinates.pause(); show_sample_settings = true',
                         disabled=('!has_sample || volume_loading',),raw_attrs=['role="menuitem"'])
@@ -59,16 +59,17 @@ class ApplicationUI:
             with html.Div(raw_attrs=['role="dialog"','aria-label="3D glasses"']):
                 with html.Div(classes='stereo-controls'):
                     with html.Label(classes='stereo-toggle'):
-                        html.Input(type='checkbox',v_model=('stereo_enabled',),raw_attrs=['aria-label="Red–cyan 3D glasses"'])
+                        html.Input(type='checkbox',v_model=('draft_stereo_enabled',),raw_attrs=['aria-label="Red–cyan 3D glasses"'])
                         html.Span('Red–cyan 3D glasses')
-                    with html.Div(classes='stereo-strength'):
+                    with html.Div(classes='stereo-strength',title='Nominal eye angle in degrees. Projected separation is limited to 2% of the viewer width.'):
                         html.Span('Strength')
-                        html.Input(type='range',v_model=('stereo_strength',),min=0,max=5,step=.1,
-                                   disabled=('!stereo_enabled',),raw_attrs=['aria-label="Stereo strength slider"'])
-                        html.Input(type='number',v_model=('stereo_strength',),min=0,max=5,step=.1,
-                                   disabled=('!stereo_enabled',),raw_attrs=['aria-label="Stereo strength"'])
+                        html.Input(type='range',v_model_number=('draft_stereo_strength',),min=0,max=5,step=.1,
+                                   disabled=('!draft_stereo_enabled',),raw_attrs=['aria-label="Stereo strength slider"'])
+                        html.Input(type='number',v_model_number=('draft_stereo_strength',),min=0,max=5,step=.1,
+                                   disabled=('!draft_stereo_enabled',),raw_attrs=['aria-label="Stereo strength"'])
+                    html.P('{{ stereo_status }}',classes='stereo-status')
                     with html.Label(classes='stereo-toggle'):
-                        html.Input(type='checkbox',v_model=('stereo_swap',),disabled=('!stereo_enabled',),raw_attrs=['aria-label="Swap stereo eyes"'])
+                        html.Input(type='checkbox',v_model=('draft_stereo_swap',),disabled=('!draft_stereo_enabled',),raw_attrs=['aria-label="Swap stereo eyes"'])
                         html.Span('Swap eyes')
                     html.P('Red over the left eye, cyan over the right. Colours are modified in stereo.',classes='settings-help')
                     html.P('{{ stereo_notice }}',v_if=('stereo_notice',),role='alert',classes='picker-error')
@@ -89,7 +90,7 @@ class ApplicationUI:
                             html.Button('View',id='view-menu',classes='project-menu-trigger',raw_attrs=['aria-haspopup="menu"','aria-label="View"'])
                             with quasar.QMenu(target='#view-menu',auto_close=True,classes='project-menu'):
                                 html.Span('Tabs',classes='settings-help')
-                                for panel,label in [('volume','µCT volume'),('iq','SAXS 1D'),('cake','SAXS cake'),('slice','Centre plane'),('crop','Crop and resolution'),('saxs','SAXS measurements')]:
+                                for panel,label in [('volume','µCT volume'),('iq','SWAXS 1D'),('cake','SWAXS cake'),('slice','Slice'),('crop','Crop and resolution'),('saxs','SWAXS measurements')]:
                                     with html.Button(click=f"window.nimWorkspace.toggle('{panel}')",raw_attrs=['role="menuitemcheckbox"',f':aria-checked="workspace_tabs.includes(\'{panel}\')"']):
                                         html.Span('✓',classes='tab-menu-check',raw_attrs=[f':style="{{visibility: workspace_tabs.includes(\'{panel}\') ? \'visible\' : \'hidden\'}}"','aria-hidden="true"'])
                                         html.Span(label)
@@ -307,7 +308,7 @@ class ApplicationUI:
                                     escape_key=self.cancel_volume_load,position='top'):
                     with quasar.QCard(classes=("{'volume-picker': true, 'url-picker': volume_url_mode && (picker_mode === 'volume' || picker_mode === 'relink')}",), raw_attrs=['role="dialog"', 'aria-labelledby="volume-picker-title"']):
                         with quasar.QCardSection(classes='picker-body'):
-                            html.H2('{{ picker_mode === \"project_directory\" ? directory_picker_title : picker_mode === \"project\" ? \"Open project\" : picker_mode === \"saxs\" ? \"Load SAXS scans\" : picker_mode === \"relink\" ? \"Locate CT image\" : \"Open sample\" }}', id='volume-picker-title')
+                            html.H2('{{ picker_mode === \"project_directory\" ? directory_picker_title : picker_mode === \"project\" ? \"Open project\" : picker_mode === \"saxs\" ? \"Load SWAXS scans\" : picker_mode === \"relink\" ? \"Locate CT image\" : \"Open sample\" }}', id='volume-picker-title')
                             with html.Div(v_if=("picker_mode === 'relink'",),classes='settings-help'):
                                 html.P('Sample: {{ relink_sample_name }}')
                                 html.P('Stored CT image: {{ relink_ct_path }}')

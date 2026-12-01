@@ -54,7 +54,7 @@ module.exports=function checkWorkspace(){
   const migrated=mainWindowLayout(legacy);
   assert.equal(validLayout(migrated),true);
   assert.equal(migrated.panels.resolution,undefined);
-  assert.equal(migrated.panels.slice.title,'Centre plane','Stored layouts adopt the current panel name');
+  assert.equal(migrated.panels.slice.title,'Slice','Stored layouts adopt the current panel name');
   assert.equal(migrated.grid.root.data[1].data[0].size,384);
   assert.equal(migrated.nimControlsVersion,3);
   const onlyResolution=JSON.parse(JSON.stringify(legacy));

@@ -260,7 +260,6 @@ button:disabled {opacity:.45;cursor:default}
 .saxs-control-row>select {flex:1;width:0;min-width:0;margin:0}
 .saxs-control-row>.saxs-coordinate {flex:0 1 auto;min-width:0;gap:.2rem}
 .saxs-coordinate>input {flex:1;width:0;min-width:0;background:var(--input);color:var(--text);border:1px solid var(--border);padding:.25rem}
-.saxs-coordinate>button {padding:.25rem .45rem}
 .saxs-readbacks {font-size:.85rem;width:100%}
 .saxs-readbacks th {text-align:left;font-weight:normal}
 .saxs-readbacks td {text-align:right}
@@ -361,3 +360,12 @@ details > summary:focus-visible {outline:2px solid var(--accent);outline-offset:
 
 button.control-icon-button {display:inline-flex;align-items:center;justify-content:center;flex:none;width:calc(1lh + .45rem + 2px);height:calc(1lh + .45rem + 2px);padding:0}
 .control-icon-button .app-icon {width:1.15rem;height:1.15rem}
+
+.slice-middle-icon {transform:rotate(90deg)}
+
+.saxs-spin-arrows {display:flex;flex-direction:column;align-self:stretch;flex:none;width:16px;margin:1px 1px 1px 0}
+.saxs-spin-arrows .saxs-spin-arrow {display:flex;align-items:center;justify-content:center;flex:1;min-height:0;padding:0;border:0;border-radius:1px;background:transparent;color:var(--text);line-height:1}
+.saxs-spin-arrows .saxs-spin-arrow:hover:not(:disabled) {background:var(--hover)}
+.saxs-spin-arrows .saxs-spin-arrow:active:not(:disabled) {background:var(--border)}
+
+.stereo-status {margin:.4rem 0;font-size:.9rem;color:var(--text)}

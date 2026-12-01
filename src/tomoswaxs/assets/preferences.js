@@ -7,7 +7,8 @@
   const {validLayout}=workspace;
   const KEY = 'nim-uct-saxs.preferences.v1';
   const defaults = () => ({version:1, theme:'system', textScale:100, plotScale:100,
-                           rotationFps:20, rotationStep:1.5, voxelArrayMib:null, showAxes:false, rememberLayout:true, layout:{height:66, width:50}});
+                           rotationFps:20, rotationStep:1.5, voxelArrayMib:null, showAxes:false, showBeam:true,
+                           stereoEnabled:false, stereoStrength:2, stereoSwap:false, cropUnits:'voxel', logIq:false, saxsLockX:false, rememberLayout:true, layout:{height:66, width:50}});
   const clamp = (n, low, high, fallback) =>
     typeof n === 'number' && Number.isFinite(n) ? Math.min(high, Math.max(low,n)) : fallback;
   function normalise(raw) {
@@ -21,6 +22,13 @@
     if (typeof raw.voxelArrayMib === 'number' && Number.isFinite(raw.voxelArrayMib) && raw.voxelArrayMib >= 1) result.voxelArrayMib = raw.voxelArrayMib;
     result.rememberLayout = raw.rememberLayout !== false;
     result.showAxes = raw.showAxes === true;
+    result.showBeam = raw.showBeam !== false;
+    result.stereoEnabled = raw.stereoEnabled === true;
+    result.stereoStrength = clamp(raw.stereoStrength,0,5,2);
+    result.stereoSwap = raw.stereoSwap === true;
+    if(['voxel','um'].includes(raw.cropUnits))result.cropUnits=raw.cropUnits;
+    result.logIq = raw.logIq === true;
+    result.saxsLockX = raw.saxsLockX === true;
     if (result.rememberLayout) {
       if (validLayout(raw.layout)) result.layout = JSON.parse(JSON.stringify(raw.layout));
       else {
@@ -125,7 +133,8 @@
   const media = window.matchMedia('(prefers-color-scheme: dark)');
   const state = window.trame.state;
   const initialArrayLimit=Number(state.get('volume_preview_mib'));
-  let dialog, saveTimer = null;
+  let dialog, saveTimer = null, applyingViewPreferences=false;
+  const viewPreferences={showBeam:'beam_visible',stereoEnabled:'draft_stereo_enabled',stereoStrength:'draft_stereo_strength',stereoSwap:'draft_stereo_swap',cropUnits:'crop_units',logIq:'log_iq',saxsLockX:'saxs_lock_x'};
 
   function updateNotice() {
     if (dialog) dialog.querySelector('[data-storage-notice]').textContent = unavailable
@@ -154,6 +163,14 @@
     document.documentElement.dataset.theme = theme;
     document.documentElement.style.fontSize = `${14*prefs.textScale/100}px`;
     syncControls();
+    applyingViewPreferences=true;
+    try {
+      for(const [preference,key] of Object.entries(viewPreferences))
+        if(!key.startsWith('draft_stereo_'))state.set(key,prefs[preference]);
+      const restoreStereo=()=>window.nimStereo.restore({enabled:prefs.stereoEnabled,strength:prefs.stereoStrength,swap:prefs.stereoSwap});
+      if(window.nimStereo)restoreStereo();
+      else window.addEventListener('nim-stereo-ready',restoreStereo,{once:true});
+    } finally {applyingViewPreferences=false;}
     const {rotationFps,rotationStep}=prefs;
     state.set('rotation_fps',rotationFps);
     state.set('rotation_step',rotationStep);
@@ -255,6 +272,19 @@
     syncControls();
   }
   state.addListener(({type,keys=[]}) => {
+    if(type==='dirty-state' && !applyingViewPreferences) {
+      let changed=false;
+      for(const [preference,key] of Object.entries(viewPreferences)) {
+        if(!keys.includes(key))continue;
+        const value=state.get(key);
+        const valid=preference==='stereoStrength'
+          ? typeof value==='number' && Number.isFinite(value) && value>=0 && value<=5
+          : preference==='cropUnits' ? ['voxel','um'].includes(value)
+          : typeof value==='boolean';
+        if(valid && prefs[preference]!==value) {prefs[preference]=value;changed=true;}
+      }
+      if(changed) {clearTimeout(saveTimer);saveTimer=setTimeout(persist,150);}
+    }
     if(type==='dirty-state' && keys.includes('volume_preview_mib')) {
       const limit=Number(state.get('volume_preview_mib'));
       if(Number.isFinite(limit) && limit>=1) {

@@ -1,8 +1,9 @@
-"""TomoSWAXS: CT volume visualization with measured SAXS data."""
+"""TomoSWAXS: CT volume visualization with measured SWAXS data."""
 from pathlib import Path
 from .sources import is_http_url, source_location, source_name
 from dataclasses import replace
 import math
+import re
 import asyncio
 import logging
 import uuid
@@ -43,7 +44,7 @@ class Demo(BeamlineDownloads, BeamlineContext, CameraControls, SaxsWorkflow, Vol
         self.state = self.server.state
         self.state.trame__title = NAME
         self.server.enable_module(dict(serve={'nim-assets': str(Path(__file__).parent/'assets')},
-                                       styles=[f"/nim-assets/app.css?v={Path(__file__).parent.joinpath('assets/app.css').stat().st_mtime_ns}"], scripts=[f"/nim-assets/{name}?v={Path(__file__).parent.joinpath('assets',name).stat().st_mtime_ns}" for name in ('updates.js','beam.js','workspace.js','preferences.js','coordinates.js','crop.js','saxs.js','projects.js')]))
+                                       styles=[f"/nim-assets/app.css?v={Path(__file__).parent.joinpath('assets/app.css').stat().st_mtime_ns}"], scripts=[f"/nim-assets/{name}?v={Path(__file__).parent.joinpath('assets',name).stat().st_mtime_ns}" for name in ('array-limit.js','updates.js','stereo.js','beam.js','workspace.js','preferences.js','coordinates.js','crop.js','saxs.js','projects.js')]))
         self.volume, self.spacing, self.origin = np.zeros((2,2,2),dtype=np.uint16), .02, np.full(3,-.01)
         self.volume_source = None
         self.contrast = (0., 65535.)
@@ -89,7 +90,6 @@ class Demo(BeamlineDownloads, BeamlineContext, CameraControls, SaxsWorkflow, Vol
         self.state.change('contrast_low', 'contrast_high')(self.update_scene)
         self.state.change('beam_visible')(self.beam_visibility_changed)
         self.state.change('beamline_level','beamline_labels')(self.update_beamline)
-        self.state.change('stereo_enabled','stereo_strength','stereo_swap')(self.update_stereo)
         self.state.change('volume_selection')(self.volume_selection_changed)
         self.state.change('volume_name_filter')(self.filter_volume_directory)
         self.state.change('rotation_axis')(self.rotation_axis_changed)
@@ -151,7 +151,7 @@ class Demo(BeamlineDownloads, BeamlineContext, CameraControls, SaxsWorkflow, Vol
                           rotation_axis=legacy_axis(volume.path) if rotation_axis is None else rotation_axis, sample_settings_notice='',
                           contrast_low=self.contrast[0], contrast_high=self.contrast[1],
                           contrast_step=colour_mapping_step(self.contrast[1],self.contrast[0]),
-                          data_notice='CT volume · no SAXS data',
+                          data_notice='CT volume · no SWAXS data',
                           volume_summary=f'{source_name(volume.path)} · {dimensions} voxels · XYZ spacing {source_spacing} µm · preview {preview} at {spacing} µm')
         self.sync_volume_controls(volume)
 
@@ -266,7 +266,7 @@ class Demo(BeamlineDownloads, BeamlineContext, CameraControls, SaxsWorkflow, Vol
         elif self.state.picker_mode=='relink':
             options=[dict(value='*.ome.zarr; *.zarr',label='Existing OME-Zarr CT images (folders)')]
         elif self.state.picker_mode=='saxs':
-            options=[dict(value='*_eiger_integrated.h5',label='Integrated SAXS (*_eiger_integrated.h5)')]
+            options=[dict(value='*_eiger_integrated.h5',label='Integrated SWAXS (*_eiger_integrated.h5)')]
         else:
             options=[dict(value='*.tif; *.tiff; *.h5; *.hdf5',label='CT images (*.tif, *.tiff, *.h5, *.hdf5; OME-Zarr folders)'),
                      dict(value='*.tif; *.tiff',label='TIFF (*.tif, *.tiff)'),
@@ -440,6 +440,8 @@ class Demo(BeamlineDownloads, BeamlineContext, CameraControls, SaxsWorkflow, Vol
         self.renderer.AddObserver(vtk.vtkCommand.StartEvent,self.update_clipping_for_render)
         self.renderer.AddObserver(vtk.vtkCommand.StartEvent,self.sync_beamline)
         self.renderer.AddObserver(vtk.vtkCommand.StartEvent,self.detail_render_start)
+        self.renderer.AddObserver(vtk.vtkCommand.StartEvent,self.begin_stereo_render,-1.)
+        self.renderer.AddObserver(vtk.vtkCommand.EndEvent,self.end_stereo_render,1.)
         self.renderer.AddObserver(vtk.vtkCommand.EndEvent,self.camera_rendered)
 
     def set_axes_visibility(self, visible):
@@ -650,13 +652,14 @@ class Demo(BeamlineDownloads, BeamlineContext, CameraControls, SaxsWorkflow, Vol
             trace.z=np.where(mask,1.,np.nan).astype(np.float32)
             trace.showlegend=measured and (trace.name!='Negative' or bool(mask.any()))
         q_unit=(self.saxs_scans[self.state.saxs_scan].q_unit if self.saxs_scans else 'unknown units') if measured else ''
+        q_unit=re.sub('angstrom','Å',q_unit,flags=re.IGNORECASE)
         self.curve_figure.layout.xaxis.title.text=f'q ({q_unit})' if q_unit else 'q'
         self.cake_figure.layout.xaxis.title.text=f'q ({q_unit})' if q_unit else 'q'
         self.curve_figure.layout.yaxis.title.text='I(q) (stored units)' if measured else 'I(q)'
         heat.zauto=True
         heat.zmin=None
         heat.zmax=None
-        annotations=[] if measured else [dict(text='No SAXS data loaded',xref='paper',yref='paper',x=.5,y=.5,showarrow=False)]
+        annotations=[] if measured else [dict(text='No SWAXS data loaded',xref='paper',yref='paper',x=.5,y=.5,showarrow=False)]
         self.curve_figure.layout.annotations=annotations
         self.cake_figure.layout.annotations=annotations
         self.curve_figure.layout.yaxis.type = 'log' if self.state.log_iq else 'linear'
@@ -698,7 +701,7 @@ class Demo(BeamlineDownloads, BeamlineContext, CameraControls, SaxsWorkflow, Vol
 
     def receive_beam_position(self, x, y, finished, shortcut=False, context=None):
         # Browser awaits this RPC before sending another; intermediate positions
-        # replace one pending slot in beam.js. Final release always refreshes SAXS.
+        # replace one pending slot in beam.js. Final release always refreshes SWAXS.
         if self.state.volume_loading or (context is not None and context != self.state.sample_context):
             return
         if not shortcut:

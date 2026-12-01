@@ -1,4 +1,4 @@
-"""Measured-SAXS selection, bounded reads and provisional CT placement."""
+"""Measured-SWAXS selection, bounded reads and provisional CT placement."""
 import asyncio
 from copy import deepcopy
 import logging
@@ -184,7 +184,7 @@ class SaxsWorkflow:
             self.publish_saxs_placement()
             self.sync_saxs_marks()
             self.state.update(saxs_scan=scan,saxs_row=row,saxs_column=col,show_volume_picker=False,picker_mode='volume')
-            self.state.data_notice=('CT volume' if self.volume_source else 'No CT image')+' · measured SAXS'
+            self.state.data_notice=('CT volume' if self.volume_source else 'No CT image')+' · measured SWAXS'
             self.sync_sample_manager()
             self.state.saxs_revision+=1
             # Clear the previous source's plots while the first measured frame loads.
@@ -193,7 +193,7 @@ class SaxsWorkflow:
             self.request_saxs_frame(scan,row,col)
         except Exception as error:
             if context==self.state.sample_context and generation==self._saxs_generation:
-                logging.getLogger(__name__).exception('Could not open SAXS scans')
+                logging.getLogger(__name__).exception('Could not open SWAXS scans')
                 self.state.saxs_error=f'{type(error).__name__}: {error}'
                 self.state.volume_error=self.state.saxs_error
         finally:
@@ -248,7 +248,7 @@ class SaxsWorkflow:
         try:
             scan,row,col=(spec[key] for key in ('scan','row','column'))
             if type(scan) is not int or not 0<=scan<len(self.saxs_scans):
-                raise ValueError('Select an available SAXS scan.')
+                raise ValueError('Select an available SWAXS scan.')
             self.saxs_scans[scan].index.frame(row,col)
             placement=self.validate_saxs_placement({**self._saxs_config['placement'],**spec.get('placement',{})})
             changed=placement!=self._saxs_config['placement']
@@ -307,7 +307,7 @@ class SaxsWorkflow:
                     self.apply_saxs_pose(scan,row,column)
                 self.persist_saxs()
             except Exception as error:
-                logging.getLogger(__name__).exception('Could not read SAXS measurement')
+                logging.getLogger(__name__).exception('Could not read SWAXS measurement')
                 if generation==self._saxs_generation and context==self.state.sample_context:
                     self.state.saxs_error=f'{type(error).__name__}: {error}'
                     self._saxs_requested_selection=None

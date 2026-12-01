@@ -1,4 +1,4 @@
-"""Dockable volume and SAXS panels, independent of application controls."""
+"""Dockable volume and SWAXS panels, independent of application controls."""
 from trame.ui.html import DivLayout
 from .saxs_ui import build_saxs_panel
 from trame.widgets import dockview, html, plotly, quasar, vtk as vtk_widgets
@@ -82,27 +82,27 @@ class DockWorkspace:
                             disabled=('!has_volume || volume_loading',),
                             raw_attrs=[':aria-pressed="detail_frozen"'])
             with html.Div(classes='detail-depth-row'):
-                html.Label('Depth',raw_attrs=['for="detail-depth"'])
+                html.Label('Slice thickness',raw_attrs=['for="detail-depth"'])
                 html.Input(id='detail-depth',type='range',min=0,max=100,step=1,v_model_number=('detail_depth',),
                            input='window.nimCrop.detail(false,null,$event.target.value)',change='window.nimCrop.detail(true,null,$event.target.value)',
                            disabled=('detail_frozen || !has_volume || volume_loading',),
-                           title='Thin region to full depth; thickness follows zoom.')
+                           title='Thickness of the displayed slab; follows zoom.')
                 html.Span("{{ detail_depth >= 100 ? 'Full' : detail_depth_um }}",classes='detail-depth-value')
             with html.Div(classes='detail-position-heading'):
-                html.Label('Depth centre',raw_attrs=['for="detail-position"'])
+                html.Label('Slice position',raw_attrs=['for="detail-position"'])
                 html.Span("{{ Number(detail_position_draft).toFixed(1).replace(/\\.0$/, '') + '%' }}",classes='detail-position-value')
                 unavailable='detail_frozen || !has_volume || volume_loading || (detail_depth >= 100 && !slice_visible)'
-                with html.Button(classes='control-icon-button',click='window.nimCrop.resetPosition()',disabled=(unavailable,),title='Reset depth centre',raw_attrs=['aria-label="Reset depth centre"']):
-                    quasar.QIcon(name='refresh',size='1.15rem',classes='app-icon',raw_attrs=['aria-hidden="true"'])
+                with html.Button(classes='control-icon-button',click='window.nimCrop.resetPosition()',disabled=(unavailable,),title='Set slice position to middle',raw_attrs=['aria-label="Set slice position to middle"']):
+                    quasar.QIcon(name='vertical_align_center',size='1.15rem',classes='app-icon slice-middle-icon',raw_attrs=['aria-hidden="true"'])
                 with html.Button(classes='control-icon-button',id='centre-plane-toggle',click="window.nimWorkspace.toggle('slice')",disabled=('!has_volume || volume_loading',),
-                        title=("workspace_tabs.includes('slice') ? 'Close Centre plane' : 'Open Centre plane'",),
-                        raw_attrs=[':aria-label="workspace_tabs.includes(\'slice\') ? \'Close Centre plane\' : \'Open Centre plane\'"',
+                        title=("workspace_tabs.includes('slice') ? 'Close Slice' : 'Open Slice'",),
+                        raw_attrs=[':aria-label="workspace_tabs.includes(\'slice\') ? \'Close Slice\' : \'Open Slice\'"',
                                    ':aria-pressed="workspace_tabs.includes(\'slice\')"']):
                     quasar.QIcon(name=("workspace_tabs.includes('slice') ? 'visibility' : 'visibility_off'",),size='1.15rem',classes='app-icon',raw_attrs=['aria-hidden="true"'])
             html.Input(id='detail-position',classes='detail-position-slider',type='range',min=-100,max=100,step=.1,v_model_number=('detail_position_draft',),
                 input='window.nimCrop.position($event.target.value)',change='window.nimCrop.position($event.target.value,true)',
                 disabled=(unavailable,),
-                title='Near (−100%) to far (+100%) crop depth; 0% is halfway.',raw_attrs=['aria-label="Depth centre"'])
+                title='Near (−100%) to far (+100%) crop depth; 0% is halfway.',raw_attrs=['aria-label="Slice position"'])
             html.P('{{ detail_notice }}',v_if=('detail_notice',),role='status',classes='settings-help')
             with html.Div(classes='crop-units-row'):
                 html.Label('Units',raw_attrs=['for="crop-units"'])
@@ -146,12 +146,12 @@ class DockWorkspace:
 
             with html.Div(classes='resolution-choice'):
                 html.Label('OME-Zarr level',raw_attrs=['for="render-level"'])
-                with html.Select(id='render-level',value=("detail_enabled ? 'detail' : render_level",),change='window.nimCrop.level($event.target.value)',disabled=('volume_loading || !has_volume',),
-                                 title='Level 0 is full resolution. Auto selects resolution for the crop; Auto detail follows the current view.'):
+                with html.Select(id='render-level',value=('render_level',),change='window.nimCrop.level($event.target.value)',disabled=('volume_loading || !has_volume',),
+                                 title='Level 0 is full resolution. Automatic adapts resolution to the current view.'):
                     html.Option("{{ item.label }}",v_for='item in render_options',key=('item.value',),value=('item.value',),disabled=('item.disabled',))
             with html.Div(classes='resolution-limit'):
                 html.Label('Voxel array limit (MiB)',raw_attrs=['for="render-limit"'])
-                html.Input(id='render-limit',type='number',v_model_number=('volume_preview_mib',),min=1,step=64,
+                html.Input(id='render-limit',type='number',v_model_number=('volume_preview_mib',),min=1,step=1,
                     input='window.nimCrop.limit($event.target.value)',change='window.nimCrop.submit(true)',disabled=('volume_loading || !has_volume',),title='Maximum voxel array size loaded into RAM for rendering.')
             html.P("{{ 'Rendered ' + render_display }}",role='status',classes='loaded-array-summary')
             self.render_status()

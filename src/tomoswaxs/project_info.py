@@ -19,7 +19,7 @@ def build_version():
 
 
 NAME = 'TomoSWAXS'
-DESCRIPTION = 'µCT and SAXS visualization for beamline workflows'
+DESCRIPTION = 'µCT and SWAXS visualization for beamline workflows'
 BUILD = build_version()
 LICENSE_NAME = 'MIT License'
 CONTRIBUTORS = ('Carl Troein', 'Emanuel Larsson', 'Mira Viljanen', 'Daniel White', 'Stuart Ansell')

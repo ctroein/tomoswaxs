@@ -6,7 +6,7 @@ from trame.widgets import html, quasar
 def build_saxs_panel(app):
     with DivLayout(app.server,'nim_saxs') as layout:
         layout.root.classes='volume-controls-panel saxs-controls'
-        html.P('No SAXS data loaded',v_if=('!saxs_available',),classes='settings-help')
+        html.P('No SWAXS data loaded',v_if=('!saxs_available',),classes='settings-help')
         with html.Fieldset(disabled=('!saxs_available',),classes='saxs-fields'):
             with html.Div(classes='saxs-control-row'):
                 html.Label('Scan / Y',raw_attrs=['for="saxs-scan"'])
@@ -16,7 +16,6 @@ def build_saxs_panel(app):
                 with html.Div(classes='saxs-control-row'):
                     html.Label(label,raw_attrs=[f'for="saxs-{kind}"'])
                     with html.Div(classes='saxs-coordinate'):
-                        html.Button('−',click=f"window.nimSaxs.step('{kind}',-1)",raw_attrs=[f'aria-label="Previous SAXS {kind}"'])
                         with html.Span(classes='axis-number saxs-list-number'):
                             html.Input(id=f'saxs-{kind}',type='text',inputmode='decimal',role='spinbutton',
                                 v_model=(f'saxs_input_{kind}',),input=f"window.nimSaxs.edit('{kind}')",
@@ -24,16 +23,22 @@ def build_saxs_panel(app):
                                 keydown_enter=f"window.nimSaxs.position('{kind}',$event.target.value)",
                                 keydown_up=f"window.nimSaxs.step('{kind}',1)",keydown_down=f"window.nimSaxs.step('{kind}',-1)",
                                 __events=[('keydown_enter','keydown.enter.prevent'),('keydown_up','keydown.up.prevent'),('keydown_down','keydown.down.prevent')],
-                                raw_attrs=['role="spinbutton"',f'aria-label="SAXS {"X position (µm)" if kind=="x" else "sample rotation (°)"}"',(':aria-valuenow="(saxs_axes[saxs_draft_scan]?.x_by_angle?.[saxs_draft_row] || saxs_axes[saxs_draft_scan]?.x)?.[saxs_draft_column]"' if kind=='x' else ':aria-valuenow="saxs_axes[saxs_draft_scan]?.angle?.[saxs_draft_row]"')])
+                                raw_attrs=['role="spinbutton"',f'aria-label="SWAXS {"X position (µm)" if kind=="x" else "sample rotation (°)"}"',(':aria-valuenow="(saxs_axes[saxs_draft_scan]?.x_by_angle?.[saxs_draft_row] || saxs_axes[saxs_draft_scan]?.x)?.[saxs_draft_column]"' if kind=='x' else ':aria-valuenow="saxs_axes[saxs_draft_scan]?.angle?.[saxs_draft_row]"')])
                             html.Span('µm' if kind=='x' else '°',classes='coordinate-unit',raw_attrs=['aria-hidden="true"'])
-                        html.Button('+',click=f"window.nimSaxs.step('{kind}',1)",raw_attrs=[f'aria-label="Next SAXS {kind}"'])
+                            with html.Span(classes='saxs-spin-arrows'):
+                                for direction,icon,action in [(1,'arrow_drop_up','Next'),(-1,'arrow_drop_down','Previous')]:
+                                    with html.Button(type='button',tabindex=-1,classes='saxs-spin-arrow',
+                                            click=f"window.nimSaxs.step('{kind}',{direction})",
+                                            raw_attrs=[f'aria-label="{action} SWAXS {kind}"','@mousedown.prevent']):
+                                        quasar.QIcon(name=icon,size='14px',raw_attrs=['aria-hidden="true"'])
+
                         if kind=='x':
                             with html.Button(classes='saxs-x-lock control-icon-button',click='window.nimSaxs.toggleXLock()',
                                     title='Keep approximate X when rotation changes',
-                                    raw_attrs=['aria-label="Lock approximate SAXS X"',':aria-pressed="saxs_lock_x"']):
+                                    raw_attrs=['aria-label="Lock approximate SWAXS X"',':aria-pressed="saxs_lock_x"']):
                                 quasar.QIcon(name=("saxs_lock_x ? 'lock' : 'lock_open'",),size='1.15rem',classes='app-icon',raw_attrs=['aria-hidden="true"'])
                 html.Input(type='range',min=0,max=(f"Math.max(0,(saxs_axes[saxs_draft_scan]?.{kind}?.length || 1)-1)",),step=1,
-                    v_model_number=(f'saxs_draft_{index}',),input='window.nimSaxs.select()',change='window.nimSaxs.select(true)',raw_attrs=[f'aria-label="SAXS {kind} index"'])
+                    v_model_number=(f'saxs_draft_{index}',),input='window.nimSaxs.select()',change='window.nimSaxs.select(true)',raw_attrs=[f'aria-label="SWAXS {kind} index"'])
             html.P('{{ saxs_flag }}',v_if=('saxs_flag',),classes='saxs-flag',raw_attrs=['role="status"'])
             with html.Label(classes='beam-visibility'):
                 html.Input(type='checkbox',v_model=('beam_visible',))
@@ -102,7 +107,7 @@ def build_saxs_panel(app):
                     for axis in 'xy':
                         with html.Label():
                             html.Span(f'{axis.upper()} direction ')
-                            with html.Select(v_model_number=(f'saxs_map_{axis}_sign',),change='window.nimSaxs.select(true)',raw_attrs=[f'aria-label="SAXS {axis.upper()} direction"']):
+                            with html.Select(v_model_number=(f'saxs_map_{axis}_sign',),change='window.nimSaxs.select(true)',raw_attrs=[f'aria-label="SWAXS {axis.upper()} direction"']):
                                 html.Option('Same',value=1);html.Option('Reversed',value=-1)
                 with html.Label():
                     html.Span('Sample Y from image ')
@@ -110,10 +115,10 @@ def build_saxs_panel(app):
                         for axis in 'xyz':html.Option(axis.upper(),value=axis)
                 with html.Label():
                     html.Span('Rotation direction ')
-                    with html.Select(v_model_number=('saxs_map_angle_sign',),change='window.nimSaxs.select(true)',raw_attrs=['aria-label="SAXS rotation direction"']):
+                    with html.Select(v_model_number=('saxs_map_angle_sign',),change='window.nimSaxs.select(true)',raw_attrs=['aria-label="SWAXS rotation direction"']):
                         html.Option('Same',value=1);html.Option('Reversed',value=-1)
                 with html.Label():
                     html.Span('Rotation offset (°) ')
-                    html.Input(type='number',step='any',v_model_number=('saxs_map_angle_offset',),change='window.nimSaxs.select(true)',raw_attrs=['aria-label="SAXS rotation offset (°)"'])
-        html.P('Loading SAXS measurement…',v_if=('saxs_loading',),raw_attrs=['role="status"'])
+                    html.Input(type='number',step='any',v_model_number=('saxs_map_angle_offset',),change='window.nimSaxs.select(true)',raw_attrs=['aria-label="SWAXS rotation offset (°)"'])
+        html.P('Loading SWAXS measurement…',v_if=('saxs_loading',),raw_attrs=['role="status"'])
         html.P('{{ saxs_error || saxs_input_notice }}',v_if=('saxs_error || saxs_input_notice',),classes='picker-error',raw_attrs=['role="alert"'])

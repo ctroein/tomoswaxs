@@ -57,7 +57,7 @@ def validate_view(view):
             if detail.get('position_reference','crop')!='crop':raise ValueError('Invalid saved depth reference.')
             position=detail.get('position',0.)
             if type(position) not in (int,float) or not math.isfinite(position) or not -100<=position<=100:
-                raise ValueError('Invalid saved depth centre.')
+                raise ValueError('Invalid saved slice position.')
             planes=detail['frozen_planes']
             if planes is not None and (not isinstance(planes,list) or len(planes)!=6 or
                     any(not isinstance(p,list) or len(p)!=4 or

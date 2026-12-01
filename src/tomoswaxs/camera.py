@@ -6,6 +6,28 @@ import vtk
 from .orientation import sample_rotation
 
 
+STEREO_DISPARITY_FRACTION = .02  # Initial cap, as a fraction of viewer width.
+
+
+def stereo_projection(strength,convergence,depths,*,parallel,scale,width,height,view_angle,horizontal=False):
+    """Nominal eye angle, capped by projected near/far disparity in pixels."""
+    tangent=math.tan(math.radians(strength/2))
+    baseline=2*convergence*tangent
+    if parallel:
+        pixels_per_unit=height/(2*scale)
+        coefficient=max(abs(1-depth/convergence) for depth in depths)*pixels_per_unit
+    else:
+        focal_pixels=(width if horizontal else height)/(2*math.tan(math.radians(view_angle/2)))
+        coefficient=max(abs(1/depth-1/convergence) for depth in depths)*focal_pixels
+    limit=width*STEREO_DISPARITY_FRACTION
+    predicted=baseline*coefficient
+    limited=predicted>limit*(1+1e-10)
+    if limited:baseline=limit/coefficient
+    return dict(angle=math.degrees(2*math.atan(baseline/(2*convergence))),
+                baseline=baseline,convergence=convergence,limited=limited,
+                disparity=baseline*coefficient,limit=limit)
+
+
 def axis_rotation(axis,angle):
     axis=np.asarray(axis,dtype=float);axis=axis/np.linalg.norm(axis)
     x,y,z=axis
@@ -43,10 +65,30 @@ class CameraControls:
         camera.SetClippingRange(near,far)
 
     def init_camera_controls(self):
-        self.state.update(camera_angle=0.,draft_camera_angle=0.,stereo_enabled=False,stereo_strength=2.,stereo_swap=False,stereo_notice='')
-        self.state.client_only('draft_camera_angle')
+        self.state.update(camera_angle=0.,draft_camera_angle=0.,stereo_enabled=False,stereo_strength=2.,stereo_swap=False,stereo_notice='',
+                          stereo_eye_angle=0.,stereo_status='Eye angle 0°. Glasses off.')
+        self._stereo_model=None
+        self._stereo_main_camera=None
+        self._stereo_render_camera=vtk.vtkCamera()
+        self.state.update(draft_stereo_enabled=False,draft_stereo_strength=2.,draft_stereo_swap=False)
+        self.state.client_only('draft_camera_angle','draft_stereo_enabled','draft_stereo_strength','draft_stereo_swap')
+        self.server.controller.trigger('nim_stereo')(self.receive_stereo)
         self.server.controller.trigger('nim_camera_angle')(self.receive_camera_angle)
         self.server.controller.trigger('nim_beam_view')(self.receive_beam_view)
+
+    def receive_stereo(self,values):
+        """Apply one complete glasses selection between queued interactions."""
+        try:
+            enabled,swap=values['enabled'],values['swap']
+            if type(enabled) is not bool or type(swap) is not bool:raise ValueError()
+            strength=float(values['strength'])
+            if not math.isfinite(strength) or not 0<=strength<=5:raise ValueError()
+        except (KeyError,TypeError,ValueError):
+            self.state.stereo_notice='Use a stereo strength between 0 and 5.'
+            return
+        with self.state:
+            self.state.update(stereo_enabled=enabled,stereo_strength=strength,stereo_swap=swap,stereo_notice='')
+            self.update_stereo()
 
     def update_stereo(self, **_):
         try:strength=float(self.state.stereo_strength)
@@ -66,24 +108,78 @@ class CameraControls:
         self.view.update()
 
     def sync_stereo_camera(self, *_):
-        camera=self.renderer.GetActiveCamera()
+        camera=self._stereo_main_camera or self.renderer.GetActiveCamera()
         try:strength=float(self.state.stereo_strength)
         except (TypeError,ValueError):return
         if not math.isfinite(strength) or not 0<=strength<=5:return
-        angle=0.
+        angle=0.;self._stereo_model=None
+        reason='Glasses off.'
+        if self.state.stereo_enabled and strength==0:
+            reason='Strength is zero.'
+        elif self.state.stereo_enabled and not self.window.GetStereoRender():
+            reason='Stereo rendering is off.'
         if self.window.GetStereoRender():
-            distance=max(camera.GetDistance(),1e-12)
-            # Scale the baseline with visible span and camera distance.
-            ratio=min(1.,self.camera_view_span()/(2*distance*math.tan(math.radians(15))))
-            if self.state.has_volume:
-                world=self.camera_sample_points()
-                depths=(world-np.asarray(camera.GetPosition())) @ np.asarray(camera.GetDirectionOfProjection())
-                # Reduce the baseline as the foreground approaches the camera,
-                # bounding disparity instead of letting near-plane parallax diverge.
-                ratio*=max(0.,min(1.,float(depths.min())/distance))
-            angle=math.degrees(2*math.atan(math.tan(math.radians(strength/2))*ratio))
+            depths=self.stereo_visible_depths() if self.state.has_volume else camera.GetClippingRange()
+            if depths is None:
+                reason='No visible sample region found.'
+            else:
+                direction=np.asarray(camera.GetDirectionOfProjection())
+                convergence=float((self.orbit_pivot()-camera.GetPosition())@direction)
+                if convergence<=0:
+                    # If the selected centre is behind the camera, balance the
+                    # positive visible depths, without retaining an old centre.
+                    near,far=depths
+                    convergence=(near+far)/2 if camera.GetParallelProjection() else 2*near/(1+near/far)
+                width,height=self.renderer.GetSize()
+                self._stereo_model=stereo_projection(strength,convergence,depths,
+                    parallel=bool(camera.GetParallelProjection()),scale=camera.GetParallelScale(),
+                    width=max(1,width),height=max(1,height),view_angle=camera.GetViewAngle(),
+                    horizontal=bool(camera.GetUseHorizontalViewAngle()))
+                angle=self._stereo_model['angle']
+                reason=('Limited to 2% of view width.' if self._stereo_model['limited'] else 'Stereo active.')
         if not math.isclose(camera.GetEyeAngle(),angle,rel_tol=1e-10,abs_tol=1e-12):
             camera.SetEyeAngle(angle)
+        actual=float(camera.GetEyeAngle())
+        self.state.update(stereo_eye_angle=actual,stereo_status=f'Eye angle {actual:.3g}°. {reason}')
+
+    def begin_stereo_render(self,*_):
+        """Give VTK a convergence distance without changing navigation state."""
+        if self._stereo_main_camera is not None:return
+        self.sync_stereo_camera()
+        if not self.window.GetStereoRender() or self._stereo_model is None:return
+        camera=self.renderer.GetActiveCamera()
+        render_camera=self._stereo_render_camera
+        render_camera.DeepCopy(camera)
+        direction=np.asarray(camera.GetDirectionOfProjection())
+        render_camera.SetFocalPoint(*(np.asarray(camera.GetPosition())+direction*self._stereo_model['convergence']))
+        self._stereo_main_camera=camera
+        self.renderer.SetActiveCamera(render_camera)
+
+    def end_stereo_render(self,*_):
+        if self._stereo_main_camera is None:return
+        self.renderer.SetActiveCamera(self._stereo_main_camera)
+        self._stereo_main_camera=None
+
+    def stereo_visible_depths(self):
+        """Positive camera depths of the crop/slab inside the visible frustum."""
+        from .auto_detail import region_vertices
+        camera=self.renderer.GetActiveCamera()
+        centre_camera=vtk.vtkCamera();centre_camera.DeepCopy(camera)
+        centre_camera.SetEyeAngle(0.)
+        coefficients=[0.]*24
+        centre_camera.GetFrustumPlanes(self.renderer.GetTiledAspectRatio(),coefficients)
+        planes=np.asarray(coefficients).reshape(6,4)
+        pose=self.sample_pose_matrix()
+        slab=(self._detail_frozen if self._detail_frozen is not None
+              else self.depth_slab_planes(report_depth=False))
+        constraints=np.vstack([planes @ pose,self.slab_clip_planes(slab)])
+        points=region_vertices(constraints,self.camera_sample_bounds())
+        if not len(points):return None
+        world=(np.column_stack([points,np.ones(len(points))]) @ pose.T)[:,:3]
+        depths=(world-np.asarray(camera.GetPosition())) @ np.asarray(camera.GetDirectionOfProjection())
+        near,far=camera.GetClippingRange()
+        # Intersection tolerance can place vertices just outside a clip plane.
+        return max(near,float(depths.min())),min(far,float(depths.max()))
 
     def receive_beam_view(self,context=None):
         if self.state.volume_loading or not self.state.has_volume or context!=self.state.sample_context:
@@ -174,14 +270,17 @@ class CameraControls:
         if hasattr(self,'renderer'):
             self.state.camera_angle=round(self.camera_heading(),3)
 
-    def camera_sample_points(self):
+    def camera_sample_bounds(self):
         bounds=np.asarray(self.crop_world_bounds(self.state.crop_bounds)).reshape(3,2)
         key=(id(self.render_source),self.display_array_key()[2])
         if getattr(self,'_camera_data_key',None)==key:
             clipped=np.column_stack([np.maximum(bounds[:,0],self._camera_data_bounds[:,0]),
                                      np.minimum(bounds[:,1],self._camera_data_bounds[:,1])])
             if np.all(clipped[:,1]>clipped[:,0]):bounds=clipped
-        corners=np.array([(*point,1.) for point in product(*bounds)])
+        return bounds
+
+    def camera_sample_points(self):
+        corners=np.array([(*point,1.) for point in product(*self.camera_sample_bounds())])
         return (corners @ self.sample_pose_matrix().T)[:,:3]
 
     def visible_crop_centre(self,crop=None):

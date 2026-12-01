@@ -74,12 +74,25 @@ class AutoDetailChecks(unittest.TestCase):
         centres=[region_centre(np.array([[1.,1.,1.,-v]]),bounds) for v in (1-1e-6,1,1+1e-6)]
         np.testing.assert_allclose(centres,[[.55]*3]*3,atol=1e-6)
 
+    def test_automatic_replaces_both_legacy_automatic_modes(self):
+        app=self.app()
+        for spec in ({},dict(enabled=False,depth=25,position=20),dict(enabled=True,depth=25,position=20)):
+            app.restore_auto_detail(spec,level='auto')
+            self.assertTrue(app.state.detail_enabled)
+            self.assertEqual(app.state.detail_depth,spec.get('depth',100))
+        app.restore_auto_detail(dict(enabled=False,depth=25,position=20),level=2)
+        self.assertFalse(app.state.detail_enabled)
+        self.assertEqual(app.state.detail_position,20)
+        app.refresh_level_options(app.state.crop_bounds)
+        self.assertEqual(app.state.render_options[0]['label'],'Automatic')
+        self.assertEqual([o['value'] for o in app.state.render_options if not o['value'].isdigit()],['auto'])
+
     def test_level_chooser_switches_loading_policy_and_preserves_slab(self):
         app=self.app()
         async def run():
             app.receive_auto_detail(dict(enabled=False,depth=25,position=20,freeze=True),app.state.sample_context)
             planes=app._detail_frozen.copy()
-            for level,enabled in [('auto',True),(2,False),('auto',False)]:
+            for level,enabled in [('auto',True),(2,False),('auto',True)]:
                 app.receive_volume_view(dict(crop=app.state.crop_bounds,level=level,limit=64,detail_enabled=enabled),app.state.sample_context)
                 await self.settled(app)
                 self.assertFalse(app.state.render_error)
@@ -265,7 +278,7 @@ class AutoDetailChecks(unittest.TestCase):
         async def run():
             app.receive_auto_detail(dict(enabled=True,depth=20,position=15,freeze=True),app.state.sample_context)
             frozen=app._detail_frozen.copy()
-            app.receive_auto_detail(dict(enabled=False,depth=20,position=15),app.state.sample_context)
+            app.receive_volume_view(dict(crop=app.state.crop_bounds,level=2,limit=64),app.state.sample_context)
             await self.settled(app)
             self.assertFalse(app.state.detail_enabled)
             self.assertIsNone(app._detail_plan)

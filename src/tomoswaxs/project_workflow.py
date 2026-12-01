@@ -106,7 +106,7 @@ class ProjectWorkflow(SampleManagement):
     def restore_view(self,view):
         self.state.update(**{key:value for key,value in view.items() if key in VIEW_FIELDS})
         if 'volume' in view:
-            self.restore_auto_detail(view['volume'].get('auto_detail',{}))
+            self.restore_auto_detail(view['volume'].get('auto_detail',{}),level=view['volume']['level'])
         camera=view.get('camera')
         if camera:
             context=beamline_view(camera.get('beamline',dict(visible=False,labels=True,scope='sample')))

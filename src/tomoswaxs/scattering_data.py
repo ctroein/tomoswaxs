@@ -1,4 +1,4 @@
-"""Read-only ForMAX integrated SAXS scans and their acquisition coordinates."""
+"""Read-only ForMAX integrated SWAXS scans and their acquisition coordinates."""
 from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
@@ -62,10 +62,10 @@ class IntegratedScan:
             self.title=text(f['/entry/title'][()])
             args=shlex.split(self.title)
             if len(args)<9 or args[0:2]!=['mesh','swaxs_x'] or args[5]!='tomo_ry':
-                raise ValueError(f'Unsupported SAXS scan layout: {self.title}')
+                raise ValueError(f'Unsupported SWAXS scan layout: {self.title}')
             cols=int(args[4])+1;rows=int(args[8])+1
             if not (1<=cols<=100000 and 1<=rows<=100000):
-                raise ValueError('Invalid SAXS scan dimensions.')
+                raise ValueError('Invalid SWAXS scan dimensions.')
             nominal_x=np.linspace(float(args[2]),float(args[3]),cols)*1000
             angles=np.linspace(float(args[6]),float(args[7]),rows)
             motors=f['/entry/measurement']
@@ -89,11 +89,11 @@ class IntegratedScan:
             norm2_shape=f[TWO+'norm'].shape
             expected=(len(x),len(self.phi),len(self.q))
             if f[TWO+'cake'].shape!=expected or f[ONE+'I'].shape!=(len(x),len(self.q)):
-                raise ValueError('Integrated SAXS data and motor metadata have different dimensions.')
+                raise ValueError('Integrated SWAXS data and motor metadata have different dimensions.')
             if self.norm1.shape!=self.q.shape or norm2_shape!=expected[1:]:
-                raise ValueError('SAXS normalization arrays do not match the scattering axes.')
+                raise ValueError('SWAXS normalization arrays do not match the scattering axes.')
             if not np.array_equal(self.q,np.asarray(f[TWO+'q'])) or not all(np.isfinite(a).all() for a in (self.q,self.phi)):
-                raise ValueError('SAXS q/azimuth coordinates are inconsistent or non-finite.')
+                raise ValueError('SWAXS q/azimuth coordinates are inconsistent or non-finite.')
         self.name=self.path.name.removesuffix('_eiger_integrated.h5')
         self._cache=OrderedDict()
         self._norm2=None
@@ -133,5 +133,5 @@ def scan_specs(path):
 def open_scans(specs):
     scans=[IntegratedScan(spec['path'],spec.get('metadata')) for spec in specs]
     if not scans:
-        raise ValueError('Select at least one integrated SAXS scan.')
+        raise ValueError('Select at least one integrated SWAXS scan.')
     return scans

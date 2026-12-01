@@ -115,12 +115,12 @@ class AutoDetail(SlabSlice):
         return dict(enabled=bool(self.state.detail_enabled),depth=float(self.state.detail_depth),position=float(self.state.detail_position),position_reference='crop',
                     frozen_planes=self._detail_frozen.tolist() if self._detail_frozen is not None else None)
 
-    def restore_auto_detail(self,spec):
+    def restore_auto_detail(self,spec,level=None):
         self._detail_legacy_position=(float(spec.get('position',0.)) if spec.get('enabled') and spec.get('position_reference')!='crop' else None)
         self._detail_frozen=np.asarray(spec['frozen_planes'],dtype=float) if spec.get('frozen_planes') is not None else None
         self._detail_key=None
         self._slab_key=None
-        self.state.update(detail_enabled=spec.get('enabled',False),detail_depth=spec.get('depth',100.),detail_position=spec.get('position',0.),
+        self.state.update(detail_enabled=(self.state.render_level if level is None else level)=='auto',detail_depth=spec.get('depth',100.),detail_position=spec.get('position',0.),
                           detail_frozen=self._detail_frozen is not None)
 
     def migrate_depth_position(self):
@@ -139,7 +139,7 @@ class AutoDetail(SlabSlice):
             depth=float(spec['depth'])
             if not math.isfinite(depth) or not 0<=depth<=100:raise ValueError('Depth must be between 0 and 100.')
             position=float(spec.get('position',self.state.detail_position))
-            if not math.isfinite(position) or not -100<=position<=100:raise ValueError('Depth centre must be between −100 and 100.')
+            if not math.isfinite(position) or not -100<=position<=100:raise ValueError('Slice position must be between −100 and 100.')
             enabled=bool(spec['enabled']);was_enabled=bool(self.state.detail_enabled)
             self.state.update(detail_enabled=enabled,detail_depth=depth,detail_position=position,render_error='')
             if was_enabled and not enabled:self.stop_detail_loading()
@@ -189,8 +189,9 @@ class AutoDetail(SlabSlice):
         if self.window.GetStereoRender():
             bounds=np.asarray(self.crop_world_bounds(crop or self.state.crop_bounds)).reshape(3,2)
             corners=np.array([(*p,1.) for p in product(*bounds)]) @ self.sample_pose_matrix().T
-            depths=(corners[:,:3]-camera.GetFocalPoint()) @ np.asarray(camera.GetDirectionOfProjection())
-            margin=math.tan(math.radians(camera.GetEyeAngle()/2))*(2*camera.GetDistance()+max(abs(depths.min()),abs(depths.max())))
+            depths=(corners[:,:3]-camera.GetPosition()) @ np.asarray(camera.GetDirectionOfProjection())
+            convergence=(self._stereo_model['convergence'] if self._stereo_model is not None else camera.GetDistance())
+            margin=math.tan(math.radians(camera.GetEyeAngle()/2))*max(abs(depths-convergence))
             sides=sides.copy()
             sides[:,3]+=margin*np.linalg.norm(sides[:,:3],axis=1)
         local=sides @ self.sample_pose_matrix()

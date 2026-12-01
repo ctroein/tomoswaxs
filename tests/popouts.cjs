@@ -10,7 +10,7 @@ module.exports=async function checkPopouts(){
   const child={closed:false,document:{documentElement:{dataset:{},style:{}},querySelector:()=>({classList:{add(){}}})},
     addEventListener:(key,fn)=>{childEvents[key]=fn;},removeEventListener:key=>{delete childEvents[key];}};
   const mainGroup={id:'main-return',api:{location:{type:'grid'}}};
-  const panelApi={id:'cake',title:'SAXS cake',location:{type:'grid'},
+  const panelApi={id:'cake',title:'SWAXS cake',location:{type:'grid'},
     onDidLocationChange(fn){locationListeners.add(fn);return {dispose:()=>locationListeners.delete(fn)};},
     moveTo(position){assert.equal(position.group,mainGroup,'Panel moves require an explicit main-grid group');assert.equal(position.position,'center');closed++;this.location={type:'grid'};for(const fn of locationListeners)fn();},
   };

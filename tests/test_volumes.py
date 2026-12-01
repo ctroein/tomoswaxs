@@ -147,7 +147,7 @@ class VolumeChecks(unittest.TestCase):
             app.receive_pose({'beam_x':2500},True)
             self.assertEqual(app.state.beam_x,2500)
             self.assertIsInstance(app.volume_source,VolumeSource)
-            self.assertIn('no SAXS data',app.state.data_notice)
+            self.assertIn('no SWAXS data',app.state.data_notice)
             with app.state:
                 app.state.volume_selection=str(Path(folder)/'missing.zarr')
             asyncio.run(app._load_selected_volume())

@@ -55,7 +55,7 @@
   }
   window.nimCrop={submit,display,
     level(value) {
-      state.set('detail_enabled',value==='detail');
+      state.set('detail_enabled',value==='auto' || value==='detail');
       state.set('render_level',value==='detail' ? 'auto' : value);
       submit(true);
     },
