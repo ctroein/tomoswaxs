@@ -215,6 +215,7 @@ The depth diagram is a side projection of the crop outline and the coloured slic
 region, with near on the left and far on the right. Up follows the camera's up
 direction, and the scale stays fixed while orbiting or zooming. A subdued coarse
 silhouette indicates where the object lies within the crop. The dot marks the orbit centre.
+A dashed line marks the 2D section plane while the Slice panel is open.
 With stereo clipping, an orange cutoff marks the excluded foreground. It continues
 to follow the camera while the user slice is frozen, and can cut an oblique slice
 at an angle. Hover over the orange cutoff or **Stereo clip** in the legend for

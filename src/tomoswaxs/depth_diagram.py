@@ -56,6 +56,23 @@ def depth_diagram(app):
     region=(corners if float(app.state.detail_depth)>=100 else region_vertices(planes[-2:],bounds))
     crop_shape=polygon(crop,'depth-crop')
     slab_shape=polygon(project(region),'depth-slab') if len(region) else ''
+    # Trace the 2D section in the diagram's depth/up plane through the crop
+    # centre. Use the actual depth planes, including a frozen slab and Full.
+    normal=planes[-2,:3]
+    world_normal=np.linalg.solve(pose[:3,:3].T,normal)
+    coefficients=world_normal@basis
+    length=float(np.linalg.norm(coefficients))
+    section=''
+    if length>1e-10:
+        anchor=bounds.mean(axis=1)
+        depth=(planes[-1,3]-planes[-2,3])/2
+        anchor+=normal*(depth-normal@anchor)
+        offset=float(project(anchor[None])[0]@coefficients)
+        foot=coefficients*offset/length**2
+        tangent=np.array([-coefficients[1],coefficients[0]])/length
+        a,b=screen(np.array([foot-radius*4*tangent,foot+radius*4*tangent]))
+        section=(f'<g class="depth-section" clip-path="url(#depth-crop-outline)"><title>2D slice plane</title>'
+                 f'<line x1="{a[0]:.2f}" y1="{a[1]:.2f}" x2="{b[0]:.2f}" y2="{b[1]:.2f}"/></g>')
     silhouette=app._diagram_data.silhouette(bounds,basis,pose,radius)
     pivot=(app.orbit_pivot()-centre)@basis
     x,y=screen(pivot[None])[0]
@@ -77,7 +94,7 @@ def depth_diagram(app):
     legend+='<span class="depth-key pivot-key">Orbit centre</span>'
     return (f'<svg viewBox="0 5 280 46" role="img" aria-label="Side projection of crop, slice and orbit centre; near is left and far is right">'
             f'<defs><clipPath id="depth-crop-outline">{crop_shape}</clipPath></defs>{crop_shape}'
-            f'<g clip-path="url(#depth-crop-outline)">{silhouette}</g>{slab_shape}{cut}'
+            f'<g clip-path="url(#depth-crop-outline)">{silhouette}</g>{slab_shape}{cut}{section}'
             f'<circle class="depth-pivot" cx="{x:.2f}" cy="{y:.2f}" r="3"/>'
             '</svg><div class="depth-axis-labels"><span>Near</span><span>Far</span></div>'
             f'<div class="depth-legend">{legend}</div>')

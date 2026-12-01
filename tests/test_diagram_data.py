@@ -110,6 +110,27 @@ class DiagramGeometryChecks(unittest.TestCase):
         before=depth_diagram(app);app.zoom_camera(2)
         self.assertEqual(depth_diagram(app),before)
 
+    def test_section_line_tracks_actual_plane_at_full_depth_and_when_frozen(self):
+        app=self.app();camera=app.renderer.GetActiveCamera()
+        for full,freeze in ((False,False),(True,False),(False,True)):
+            app.receive_auto_detail(dict(enabled=False,depth=100 if full else 25,
+                thickness_um=None if full else 300,position=35,freeze=freeze),app.state.sample_context)
+            if freeze:camera.Elevation(30)
+            svg=depth_diagram(app);root=ET.fromstring(svg[:svg.index('</svg>')+6])
+            line=root.find('.//*[@class="depth-section"]/line')
+            self.assertIsNotNone(line)
+            endpoints=np.array([[float(line.get(f'x{i}')),float(line.get(f'y{i}'))] for i in (1,2)])
+            anchor=app.centre_plane_frame()[0]
+            world=(app.sample_pose_matrix()@np.r_[anchor,1])[:3]-app.visible_crop_centre()
+            direction=np.array(camera.GetDirectionOfProjection());up=np.array(camera.GetViewUp())
+            up-=direction*(up@direction);up/=np.linalg.norm(up)
+            bounds=np.asarray(app.crop_world_bounds(app.state.crop_bounds)).reshape(3,2)
+            radius=np.linalg.norm(np.ptp(bounds,axis=1))/2
+            point=np.array([140+world@direction/radius*130,28-world@up/radius*20])
+            delta=endpoints[1]-endpoints[0]
+            distance=abs(np.linalg.det(np.array([delta,point-endpoints[0]])))/np.linalg.norm(delta)
+            self.assertLess(distance,.02)
+
     def test_frozen_parallel_crossing_does_not_flip_silhouette(self):
         app=self.app();camera=app.renderer.GetActiveCamera()
         app.receive_auto_detail(dict(enabled=False,depth=25,thickness_um=300,position=0,freeze=True),app.state.sample_context)

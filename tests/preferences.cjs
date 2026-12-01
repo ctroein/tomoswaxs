@@ -48,6 +48,28 @@ module.exports = function checkPreferences() {
   assert.deepEqual(styled.xaxis.range,[.1,1]);
   assert.equal(styled.yaxis.type,'log');
   assert.equal(originalLayout.font.size,12,'Never mutate shared plot layout');
+  const annotated={title:{text:'A plot',font:{size:7,family:'serif'}},
+    annotations:[{text:'A measurement',x:.4,y:.6,font:{size:6,family:'monospace'},showarrow:false}],
+    xaxis:{title:{text:'q',font:{size:8}}},
+    legend:{title:{text:'Coverage',font:{size:9}},grouptitlefont:{size:10}}};
+  const originalAnnotated=JSON.stringify(annotated);
+  const readable=plotLayout(annotated,'dark',100,150);
+  for(const font of [readable.font,readable.xaxis.title.font,readable.xaxis.tickfont,
+    readable.yaxis.tickfont,readable.legend.font,readable.legend.title.font,
+    readable.legend.grouptitlefont,readable.hoverlabel.font,readable.annotations[0].font])assert.equal(font.size,21);
+  assert.equal(readable.title.font.size,25.2,'Plot titles use the named 120% role');
+  assert.equal(readable.title.automargin,true);
+  assert.equal(readable.annotations[0].font.family,'monospace');
+  assert.equal(readable.annotations[0].font.color,'#e1e7ef');
+  assert.equal(readable.annotations[0].x,.4);
+  assert.equal(readable.annotations[0].showarrow,false);
+  assert.equal(JSON.stringify(annotated),originalAnnotated);
+  const labelled=[{type:'scatter',text:['A'],textfont:{size:6},hoverlabel:{font:{size:7}}},
+    {type:'heatmap',colorbar:{title:{text:'Intensity',font:{size:8}},tickfont:{size:9}}}];
+  const readableTraces=plotData(labelled,'light',150);
+  for(const font of [readableTraces[0].textfont,readableTraces[0].hoverlabel.font,
+    readableTraces[1].colorbar.title.font,readableTraces[1].colorbar.tickfont])assert.equal(font.size,21);
+  assert.equal(labelled[0].textfont.size,6);
   const data = [{type:'scatter',x:[1,2],y:[3,4],line:{color:'red'}}];
   const lightData = plotData(data,'light',150);
   assert.equal(lightData[0].x,data[0].x,'Preserve scientific arrays');

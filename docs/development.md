@@ -1152,9 +1152,38 @@ Crop and Resolution now share the `nim_crop` panel, titled Crop and resolution.
 Dock layout migration version 3 removes the legacy resolution panel, transferring
 its space to Crop when adjacent and recovering it as Crop when Crop was closed.
 Browser preferences persist `plotScale` (50–200%, default 100) relative to the
-14 px interface base and text scale. `ui_plot_scale` is browser-local; plot layout,
-axis ticks/titles, legend and colourbar fonts use the resulting size. Text size
-and plot font size update immediately and survive reload.
+14 px interface base and text scale. `ui_plot_scale` is browser-local. Applied
+text/plot font settings update the presentation and survive reload.
+
+### Plot typography policy
+
+The plot font setting defines a base size:
+`14 px × (Text size / 100) × (Plot font size / 100)`.
+`plotFonts()` and `PLOT_TEXT_RATIOS` in `assets/preferences.js` own the named
+relative sizes. Use these roles in presentation adapters and diagram labels.
+
+| Roles | Base multiplier |
+| --- | ---: |
+| Body/trace text, axis titles, ticks, legends (including titles/groups), colourbar titles, hover text, annotations | 1.00 |
+| Plot titles | 1.20 |
+
+Ordinary annotations, including empty-data messages, use the base size explicitly;
+Plotly/template defaults must not determine a separate size. Any deliberate
+future difference needs a named role and relative multiplier in that shared
+table. Keep per-figure pixel sizes out of the browser presentation. Adapt tick
+density, wrapping, margins and legend placement to the panel while preserving
+the selected font size. Axis and plot-title margins are automatic.
+
+`plotLayout()` styles layout text and each annotation; `plotData()` styles trace
+labels/hover text and colourbars. Preserve annotation positions, non-size font
+attributes and explicit annotation/trace-text colours. Both adapters retain
+scientific arrays and leave the shared Python figures unchanged. The depth
+diagram calls the same `plotFonts()` helper for its labels and legend.
+`tests/preferences.cjs` checks overrides of small legacy font sizes, named
+title scaling, annotations, trace labels and preservation of scientific data.
+Browser verification at base 21 px showed 21 px ticks/annotations/diagram labels
+and a 25.2 px plot title. Diagnostics are under
+`../data/inspection/plot-font-policy-2026-12-01/`.
 
 The Plotly presentation adapter in `assets/preferences.js` reshapes binary 2D
 heatmap customdata into ordinary browser-side rows, as required by the bundled

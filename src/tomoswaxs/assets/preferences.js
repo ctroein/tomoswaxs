@@ -53,6 +53,14 @@
   const palette = theme => theme === 'dark'
     ? {bg:'#101722', fg:'#e1e7ef', grid:'#2a394c', line:'#67deeb'}
     : {bg:'#ffffff', fg:'#202e3d', grid:'#d7e0e9', line:'#087e91'};
+  // Plot font size is the base. Deliberate differences belong to named roles,
+  // never per-figure pixel sizes or automatic shrinking in a small panel.
+  const PLOT_TEXT_RATIOS=Object.freeze({body:1,axisTitle:1,tick:1,legend:1,
+    colourbarTitle:1,hover:1,annotation:1,title:1.2});
+  function plotFonts(scale,plotScale=100) {
+    const base=14*scale/100*plotScale/100;
+    return Object.fromEntries(Object.entries(PLOT_TEXT_RATIOS).map(([role,ratio])=>[role,base*ratio]));
+  }
   const hoverArrays=new WeakMap();
   function heatmapHoverData(encoded) {
     if (!encoded?.bdata || !encoded.shape) return encoded;
@@ -72,23 +80,37 @@
     return rows;
   }
   function plotLayout(layout,theme,scale,plotScale=100) {
-    const p = palette(theme), size = 14*scale/100*plotScale/100;
+    const p = palette(theme), sizes=plotFonts(scale,plotScale);
+    const font=(original,role)=>({...original,color:p.fg,size:sizes[role]});
+    const title=typeof layout.title==='string' ? {text:layout.title} : layout.title;
     const axis = original => ({...original, color:p.fg, gridcolor:p.grid,
       zerolinecolor:p.grid, automargin:true, nticks:4,
-      tickfont:{...original?.tickfont, color:p.fg, size},
-      title:{...original?.title, font:{...original?.title?.font,color:p.fg,size}}});
+      tickfont:font(original?.tickfont,'tick'),
+      title:{...original?.title, font:font(original?.title?.font,'axisTitle')}});
     return {...layout, paper_bgcolor:p.bg, plot_bgcolor:p.bg,
-      font:{...layout?.font, color:p.fg, size},
-      legend:{...layout?.legend,font:{...layout?.legend?.font,color:p.fg,size}},
-      hoverlabel:{...layout?.hoverlabel,font:{...layout?.hoverlabel?.font,size}},
+      font:font(layout.font,'body'),
+      title:{...title,automargin:true,font:font(title?.font,'title')},
+      legend:{...layout.legend,font:font(layout.legend?.font,'legend'),
+        grouptitlefont:font(layout.legend?.grouptitlefont,'legend'),
+        title:{...layout.legend?.title,font:font(layout.legend?.title?.font,'legend')}},
+      hoverlabel:{...layout.hoverlabel,font:font(layout.hoverlabel?.font,'hover')},
+      annotations:(layout.annotations ?? []).map(annotation=>({...annotation,
+        font:{...font(annotation.font,'annotation'),color:annotation.font?.color ?? p.fg},
+        ...(annotation.hoverlabel ? {hoverlabel:{...annotation.hoverlabel,font:font(annotation.hoverlabel.font,'hover')}} : {})})),
       xaxis:axis(layout?.xaxis), yaxis:axis(layout?.yaxis)};
   }
   function plotData(data,theme,scale,plotScale=100) {
-    const p = palette(theme), size = 14*scale/100*plotScale/100;
-    return data.map(trace => trace.type === 'scatter'
-      ? {...trace,line:{...trace.line,color:p.line}}
-      : {...trace,...(trace.customdata ? {customdata:heatmapHoverData(trace.customdata)} : {}),colorbar:{...trace.colorbar,nticks:3,
-          tickfont:{color:p.fg,size},title:{...trace.colorbar?.title,font:{color:p.fg,size}}}});
+    const p = palette(theme), sizes=plotFonts(scale,plotScale);
+    const font=(original,role)=>({...original,color:p.fg,size:sizes[role]});
+    return data.map(trace => {
+      const styled={...trace,hoverlabel:{...trace.hoverlabel,font:font(trace.hoverlabel?.font,'hover')},
+        textfont:{...font(trace.textfont,'body'),color:trace.textfont?.color ?? p.fg},
+        ...(trace.legendgrouptitle ? {legendgrouptitle:{...trace.legendgrouptitle,font:font(trace.legendgrouptitle.font,'legend')}} : {})};
+      return trace.type === 'scatter'
+        ? {...styled,line:{...trace.line,color:p.line}}
+        : {...styled,...(trace.customdata ? {customdata:heatmapHoverData(trace.customdata)} : {}),colorbar:{...trace.colorbar,nticks:3,
+            tickfont:font(trace.colorbar?.tickfont,'tick'),title:{...trace.colorbar?.title,font:font(trace.colorbar?.title?.font,'colourbarTitle')}}};
+    });
   }
   const adjustingPlots = new WeakSet();
   function fitPlotDecorations(root) {
@@ -118,10 +140,10 @@
   }
   // Dependency-free unit checks can import the persistence and styling layer.
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = {KEY,defaults,normalise,load,save,plotLayout,plotData,heatmapHoverData};
+    module.exports = {KEY,defaults,normalise,load,save,plotFonts,plotLayout,plotData,heatmapHoverData};
     return;
   }
-  window.nimPreferences = {plotLayout,plotData,fitPlotDecorations,
+  window.nimPreferences = {plotFonts,plotLayout,plotData,fitPlotDecorations,
     getLayout:()=>prefs.layout,
     updateLayout(layout) {
       if (!prefs.rememberLayout || !validLayout(layout)) return;

@@ -113,7 +113,8 @@ class DockWorkspace:
                 disabled=(unavailable,),
                 title='Near (−100%) to far (+100%) crop depth; 0% is halfway.',raw_attrs=['aria-label="Slice position"'])
             html.Div(v_html=('depth_diagram_svg',),classes='depth-diagram',v_if=('has_volume',),
-                     style=("'font-size:' + (14 * ui_text_scale / 100 * ui_plot_scale / 100) + 'px'",))
+                     raw_attrs=[':class="{\'slice-plane-open\': workspace_tabs.includes(\'slice\')}"'],
+                     style=("'font-size:' + window.nimPreferences.plotFonts(ui_text_scale, ui_plot_scale).body + 'px'",))
             html.P('{{ depth_diagram_error }}',v_if=('depth_diagram_error',),classes='picker-error',role='alert')
             with html.Div(classes='crop-units-row'):
                 html.Label('Units',raw_attrs=['for="crop-units"'])
