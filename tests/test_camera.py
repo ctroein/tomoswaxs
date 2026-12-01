@@ -60,12 +60,18 @@ class CameraChecks(unittest.TestCase):
                     if offset%360==0:
                         np.testing.assert_allclose([cam.GetPosition(),cam.GetFocalPoint(),cam.GetViewUp()],before,atol=1e-8)
 
-    def test_freezing_unchanged_region_keeps_pivot(self):
+    def test_freezing_selects_slab_centre_without_moving_camera(self):
         app=self.app()
         app.receive_auto_detail(dict(enabled=False,depth=0,position=40,freeze=False),app.state.sample_context)
         pivot=app.orbit_pivot()
+        camera=app.capture_view()['camera']
+        np.testing.assert_allclose(pivot,app.visible_crop_centre(),atol=1e-10)
         app.receive_auto_detail(dict(enabled=False,depth=0,position=40,freeze=True),app.state.sample_context)
-        np.testing.assert_allclose(app.orbit_pivot(),pivot,atol=1e-10)
+        from tomoswaxs.auto_detail import region_centre
+        local=region_centre(app._detail_frozen[-2:],app.crop_world_bounds(app.state.crop_bounds))
+        np.testing.assert_allclose(app.orbit_pivot(),(app.sample_pose_matrix()@np.r_[local,1.])[:3],atol=1e-10)
+        self.assertFalse(np.allclose(app.orbit_pivot(),pivot))
+        self.assertEqual(app.capture_view()['camera'],camera)
 
     def test_pivot_excludes_frustum_and_depth_edits_preserve_camera(self):
         app=self.app();cam=app.renderer.GetActiveCamera();cam.Zoom(8)
@@ -74,7 +80,7 @@ class CameraChecks(unittest.TestCase):
             app.receive_auto_detail(dict(enabled=False,depth=depth,position=position,freeze=freeze),app.state.sample_context)
             self.assertEqual((cam.GetPosition(),cam.GetFocalPoint(),cam.GetViewUp()),before)
             from tomoswaxs.auto_detail import region_centre
-            local=(app.crop_world_bounds(app.state.crop_bounds).reshape(3,2).mean(axis=1) if depth>=100 else
+            local=(app.crop_world_bounds(app.state.crop_bounds).reshape(3,2).mean(axis=1) if depth>=100 or not freeze else
                    region_centre(app._detail_frozen[-2:] if freeze else app.depth_slab_planes(report_depth=False),app.crop_world_bounds(app.state.crop_bounds)))
             expected=(app.sample_pose_matrix()@np.r_[local,1.])[:3]
             np.testing.assert_allclose(app.orbit_pivot(),expected,atol=1e-10)

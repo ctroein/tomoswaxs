@@ -9,7 +9,7 @@ module.exports = function checkPreferences() {
   const storage = {getItem:key => values.get(key) ?? null,
                    setItem:(key,value) => values.set(key,value)};
   assert.deepEqual(load(storage),{prefs:defaults(),unavailable:false});
-  const chosen = {rotationFps:12,rotationStep:2.5,voxelArrayMib:512,version:1,theme:'light',textScale:135,plotScale:100,showAxes:true,showBeam:false,stereoEnabled:true,stereoStrength:3.5,stereoSwap:true,cropUnits:'um',logIq:true,saxsLockX:true,rememberLayout:true,
+  const chosen = {rotationFps:12,rotationStep:2.5,voxelArrayMib:512,version:1,theme:'light',textScale:135,plotScale:100,showAxes:true,showBeam:false,stereoEnabled:true,stereoStrength:3.5,stereoSwap:true,stereoForeground:'clip',cropUnits:'um',logIq:true,saxsLockX:true,rememberLayout:true,
                   layout:{height:52,width:61}};
   assert.equal(save(storage,chosen),true);
   assert.deepEqual(load(storage).prefs,chosen,'Preferences must survive reload');
@@ -18,6 +18,8 @@ module.exports = function checkPreferences() {
   assert.equal(normalise({...chosen,cropUnits:'invalid'}).cropUnits,'voxel');
   assert.equal(normalise({...chosen,stereoStrength:Infinity}).stereoStrength,2);
   assert.equal(normalise({...chosen,stereoStrength:99}).stereoStrength,5);
+  assert.equal(normalise({version:1}).stereoForeground,'reduce');
+  assert.equal(normalise({...chosen,stereoForeground:'unknown'}).stereoForeground,'reduce');
   assert.deepEqual(normalise({...chosen,rememberLayout:false}).layout,defaults().layout);
   const bad = normalise({version:1,theme:'other',textScale:Infinity,rememberLayout:true,
                          layout:{height:-20,width:200}});

@@ -61,12 +61,18 @@ class ApplicationUI:
                     with html.Label(classes='stereo-toggle'):
                         html.Input(type='checkbox',v_model=('draft_stereo_enabled',),raw_attrs=['aria-label="Red–cyan 3D glasses"'])
                         html.Span('Red–cyan 3D glasses')
-                    with html.Div(classes='stereo-strength',title='Nominal eye angle in degrees. Projected separation is limited to 2% of the viewer width.'):
+                    with html.Div(classes='stereo-strength',title='Nominal eye angle in degrees.'):
                         html.Span('Strength')
                         html.Input(type='range',v_model_number=('draft_stereo_strength',),min=0,max=5,step=.1,
                                    disabled=('!draft_stereo_enabled',),raw_attrs=['aria-label="Stereo strength slider"'])
                         html.Input(type='number',v_model_number=('draft_stereo_strength',),min=0,max=5,step=.1,
                                    disabled=('!draft_stereo_enabled',),raw_attrs=['aria-label="Stereo strength"'])
+                    with html.Label(classes='stereo-toggle'):
+                        html.Span('Close foreground')
+                        with html.Select(v_model=('draft_stereo_foreground',),disabled=('!draft_stereo_enabled',),
+                                         raw_attrs=['aria-label="Close foreground"']):
+                            html.Option('Reduce separation',value='reduce')
+                            html.Option('Clip',value='clip')
                     html.P('{{ stereo_status }}',classes='stereo-status')
                     with html.Label(classes='stereo-toggle'):
                         html.Input(type='checkbox',v_model=('draft_stereo_swap',),disabled=('!draft_stereo_enabled',),raw_attrs=['aria-label="Swap stereo eyes"'])

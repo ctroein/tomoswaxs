@@ -197,18 +197,28 @@ regions load progressively from coarse to fine.
 
 **Slice thickness** controls the slab thickness at either a fixed OME-Zarr level or with
 Automatic. With Automatic, the slab also determines the region used to load
-finer data. Move
-left for a thinner region; the thickness in µm follows zoom. **Full** includes
+finer data. Thickness is a physical distance in µm, set with the slider or numeric
+field, and stays fixed when zooming. The slider's right endpoint, **Full**, includes
 the entire manual crop along the viewing direction. At Full thickness, Slice position
 moves the 2D slice, with its controls available while that panel is visible.
 **Slice position** runs from the near edge (−100%) to the far edge (+100%) of
 the XYZ crop along the viewing direction. The arrows-to-middle button returns to its midpoint, 0%. Empty space inside the crop remains part of this range.
 The eye button opens or closes **Slice**.
-While orbiting, a thin
-region turns with the camera and reveals different sections through its centre.
+With a live slice, the slab turns with the camera and reveals different sections.
+The camera orbits about the crop centre.
 Use **Freeze region** to hold the slab's position, thickness and orientation on
 the sample and examine that same material from other directions. **Unfreeze region** resumes following the
-camera. Panning moves the viewing centre.
+camera. While frozen, the orbit centre is the centre of the crop–slab intersection,
+or the crop centre if that intersection is empty.
+
+The depth diagram is a side projection of the crop outline and the coloured slice
+region, with near on the left and far on the right. Up follows the camera's up
+direction, and the scale stays fixed while orbiting or zooming. A subdued coarse
+silhouette indicates where the object lies within the crop. The dot marks the orbit centre.
+With stereo clipping, an orange cutoff marks the excluded foreground. It continues
+to follow the camera while the user slice is frozen, and can cut an oblique slice
+at an angle. Hover over the orange cutoff or **Stereo clip** in the legend for
+the near-plane distance.
 
 Open **View → Tabs → Slice** for a 2D section through the middle of
 the slab. Dock it beside the volume or open it in a separate window using its
@@ -399,14 +409,22 @@ Open **3D glasses** beside **Beam view** and enable **Red–cyan 3D glasses**.
 Use red over the left eye and cyan over the right, or select **Swap eyes** for
 the opposite arrangement. Strength sets the nominal eye angle in degrees, from
 0 to 5; zero uses the ordinary view. The convergence plane, where the two eye
-images coincide, follows the centre of the cropped sample or slab. Projected
-separation at the near and far depth limits is capped at 2% of the viewer width.
-The live status shows the effective eye angle and whether that cap is active. It
+images coincide, follows the orbit centre: the crop centre for a live slice, or
+the crop–slab intersection centre for a frozen slice.
+
+**Close foreground** offers two ways to handle large separation. **Reduce
+separation**, the default, lowers the eye angle to keep separation within 2% of
+the viewer width at the near and far material depths. **Clip** keeps the
+requested strength and cuts away foreground that would exceed that limit.
+Distant background can have greater separation in Clip mode. The cut affects
+the 3D rendering; the crop, rotation centre and Slice view retain their geometry.
+The live status shows the effective eye angle, the stereo near-plane distance
+in Clip mode, and whether separation is reduced. It
 also identifies zero strength, disabled glasses, or a missing visible sample region.
 
 Stereo affects the 3D image, including the beam and axes, while the SWAXS plots
 retain their normal colours. The stereo image uses brightness rather than the
 normal colour mapping's hues. It renders two eye views and can be slower,
-particularly with CPU rendering. The enabled state, strength and Swap eyes
-choice are remembered in the browser. Automatic expands its loading region for
+particularly with CPU rendering. The enabled state, strength, Close foreground
+and Swap eyes choices are remembered in the browser. Automatic expands its loading region for
 both eyes; a frozen region remains fixed until unfrozen.

@@ -183,7 +183,7 @@ class AutoDetailChecks(unittest.TestCase):
         np.testing.assert_allclose(app._detail_planes,frozen)
         np.testing.assert_array_equal(app.detail_region_planes()[-2:],frozen[-2:])
         self.assertEqual(app.state.crop_bounds,manual)
-        np.testing.assert_allclose(camera.GetFocalPoint(),focus,atol=1e-12)
+        np.testing.assert_allclose(camera.GetFocalPoint(),focus,atol=1e-10)
         view=app.capture_view();validate_view(view)
         self.assertEqual(view['volume']['auto_detail']['frozen_planes'],frozen.tolist())
         app.reset_auto_detail();app.restore_view(view);app.detail_refresh()

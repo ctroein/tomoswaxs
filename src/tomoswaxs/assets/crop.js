@@ -1,8 +1,21 @@
 /* Crop drafts stay local; complete requests share the bounded update queue. */
 (() => {
   const state=window.trame.state;
-  let batching=0,positionDirty=false;
+  let batching=0,positionDirty=false,thicknessDirty=false,physicalDraft=null;
   const draftPosition=()=>Number(state.get('detail_position_draft') ?? state.get('detail_position') ?? 0);
+  const draftDepth=()=>Number(state.get('detail_depth_draft') ?? state.get('detail_depth') ?? 100);
+  const thickness=()=>draftDepth()>=100 ? null : physicalDraft;
+  function syncThickness(force=false) {
+    const depth=Number(state.get('detail_depth') ?? 100),value=state.get('detail_thickness_um') ?? '';
+    if(!force && thicknessDirty && ((depth>=100)!==(draftDepth()>=100) || Math.abs(Number(value)-Number(thickness()))>.000001))return;
+    thicknessDirty=false;
+    physicalDraft=value==='' ? null : Number(value);
+    state.set('detail_depth_draft',depth);
+    state.set('detail_thickness_draft',value==='' ? '' : Number(Number(value).toPrecision(6)));
+  }
+  function detailSpec() {
+    return {enabled:!!state.get('detail_enabled'),depth:draftDepth(),thickness_um:thickness(),position:draftPosition()};
+  }
   async function setDrafts(crop) {
     batching++;
     try {
@@ -18,9 +31,11 @@
   state.addListener(({type,keys=[]})=>{
     if(type==='ready' || type==='refresh' || keys.includes('sample_context')) {
       positionDirty=false;
+      syncThickness(true);
       state.set('detail_position_draft',Number(state.get('detail_position')) || 0);
     }
     if(type==='dirty-state') {
+      if(keys.includes('detail_depth') || keys.includes('detail_thickness_um'))syncThickness();
       if(keys.includes('detail_position')) {
         const canonical=Number(state.get('detail_position'));
         if(!positionDirty || Math.abs(canonical-draftPosition())<.001) {
@@ -31,6 +46,7 @@
     if(type==='ready' || type==='refresh' || (type==='dirty-state' && keys.some(key=>key==='crop_revision' || key==='sample_context'))) syncDrafts();
   });
   state.set('detail_position_draft',Number(state.get('detail_position')) || 0);
+  syncThickness(true);
   syncDrafts();
   function selection() {
     const crop='xyz'.split('').map(axis=>{
@@ -61,8 +77,23 @@
     },
     detail(finished=false,enabled=null,depth=null) {
       if(enabled!==null)state.set('detail_enabled',!!enabled);
-      if(depth!==null)state.set('detail_depth',Number(depth));
-      window.nimUpdates.submit('detail',{enabled:!!state.get('detail_enabled'),depth:Number(state.get('detail_depth')),position:draftPosition()},finished);
+      if(depth!==null) {
+        depth=Number(depth);thicknessDirty=true;state.set('detail_depth_draft',depth);
+        const minimum=Number(state.get('detail_min_um')),maximum=Number(state.get('detail_max_um'));
+        physicalDraft=depth>=100 ? null : Math.max(minimum,Number((minimum*(maximum/minimum)**(depth/99)).toPrecision(5)));
+        state.set('detail_thickness_draft',physicalDraft ?? '');
+      }
+      window.nimUpdates.submit('detail',detailSpec(),finished);
+    },
+    thickness(value) {
+      if(value==='') {this.detail(true,null,100);return;}
+      const number=Number(value),minimum=Number(state.get('detail_min_um')),maximum=Number(state.get('detail_max_um'));
+      if(!Number.isFinite(number) || number<minimum) {state.set('crop_notice',`Slice thickness must be at least ${minimum} µm.`);return;}
+      state.set('crop_notice','');thicknessDirty=true;
+      physicalDraft=number;
+      state.set('detail_thickness_draft',number);
+      state.set('detail_depth_draft',Math.max(0,Math.min(99,99*Math.log(number/minimum)/Math.log(maximum/minimum))));
+      this.detail(true);
     },
     position(value,finished=false) {
       positionDirty=true;
@@ -70,7 +101,7 @@
     },
     resetPosition() {this.position(0,true);},
     freeze() {
-      window.nimUpdates.submit('detail',{enabled:!!state.get('detail_enabled'),depth:Number(state.get('detail_depth')),position:draftPosition(),
+      window.nimUpdates.submit('detail',{...detailSpec(),
         freeze:!state.get('detail_frozen')},true);
     },
     input(axis,side,event) {

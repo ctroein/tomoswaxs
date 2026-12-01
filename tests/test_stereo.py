@@ -151,7 +151,9 @@ class StereoChecks(unittest.TestCase):
         app.state.detail_position=-30.
         app.sync_stereo_camera()
         self.assertGreater(camera.GetEyeAngle(),0.)
-        self.assertAlmostEqual(camera.GetEyeAngle(),angle)
+        # Live slicing keeps crop-centre convergence. Moving the material
+        # towards the camera can therefore require a smaller capped angle.
+        self.assertLess(camera.GetEyeAngle(),angle)
         # Frozen depth bounds keep the same separation when their position draft changes.
         app._detail_frozen=app.depth_slab_planes(report_depth=False)
         app.sync_stereo_camera();angle=camera.GetEyeAngle()

@@ -77,6 +77,8 @@ class VolumeViewing(AutoDetail):
         self.cancel_render_load()
         self.reset_auto_detail()
         self.render_source=volume.source if volume is not None else self._empty_source
+        minimum,maximum=self.thickness_limits_um()
+        self.state.update(detail_min_um=minimum,detail_max_um=maximum)
         self._render_spec=dict(crop=self.render_source.crop_bounds(volume.crop if volume else None),
                                level=volume.requested_level if volume else 'auto')
         self.publish_crop(self._render_spec)

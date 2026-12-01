@@ -77,8 +77,13 @@ def contains(outer,inner):
 
 class AutoDetail(SlabSlice):
     def init_auto_detail(self):
+        from .diagram_data import DiagramData
+        self._diagram_data=DiagramData(self)
+        self.server.controller.on_server_ready.add(self._diagram_data.request)
+        self.server.controller.on_server_exited.add(self._diagram_data.close)
         self._detail_timer=None
         self._detail_legacy_position=None
+        self._detail_legacy_thickness=None
         self._detail_overview=None
         self._detail_planes=None
         self._detail_frozen=None
@@ -91,37 +96,70 @@ class AutoDetail(SlabSlice):
         self._detail_busy=False
         self._detail_rendering=False
         self.state.update(detail_enabled=False,detail_depth=100.,detail_position=0.,detail_frozen=False,detail_level=0,
-                          detail_depth_um='',detail_notice='')
-        self.state.update(detail_position_draft=0.)
-        self.state.client_only('detail_position_draft')
+                          detail_thickness_um=None,detail_min_um=1.,detail_max_um=1000.,detail_depth_um='',detail_notice='',depth_diagram_svg='',depth_diagram_error='')
+        self.state.update(detail_position_draft=0.,detail_depth_draft=100.,detail_thickness_draft='')
+        self.state.client_only('detail_position_draft','detail_depth_draft','detail_thickness_draft')
         self.server.controller.trigger('nim_auto_detail')(self.receive_auto_detail)
 
     def reset_auto_detail(self):
+        self._diagram_data.close()
         self._detail_cache.clear()
         self._detail_cache.close()
         if self._detail_timer:self._detail_timer.cancel()
         self._detail_timer=None
         self._detail_legacy_position=None
+        self._detail_legacy_thickness=None
         self._detail_overview=None
         self._detail_planes=self._detail_frozen=self._detail_key=self._detail_plan=None
         self._slab_key=None
         self._detail_failure=None
         self._detail_busy=False
         self.state.update(detail_enabled=False,detail_depth=100.,detail_position=0.,detail_frozen=False,
-                          detail_depth_um='',detail_notice='')
+                          detail_thickness_um=None,detail_depth_um='',detail_notice='',depth_diagram_svg='',depth_diagram_error='')
         if hasattr(self,'mapper'):self.mapper.RemoveAllClippingPlanes()
 
     def auto_detail_state(self):
-        return dict(enabled=bool(self.state.detail_enabled),depth=float(self.state.detail_depth),position=float(self.state.detail_position),position_reference='crop',
+        return dict(enabled=bool(self.state.detail_enabled),depth=float(self.state.detail_depth),thickness_um=self.physical_slice_thickness_um(),position=float(self.state.detail_position),position_reference='crop',
                     frozen_planes=self._detail_frozen.tolist() if self._detail_frozen is not None else None)
 
     def restore_auto_detail(self,spec,level=None):
         self._detail_legacy_position=(float(spec.get('position',0.)) if spec.get('enabled') and spec.get('position_reference')!='crop' else None)
+        self._detail_legacy_thickness=(float(spec.get('depth',100.)) if 'thickness_um' not in spec and float(spec.get('depth',100.))<100 else None)
         self._detail_frozen=np.asarray(spec['frozen_planes'],dtype=float) if spec.get('frozen_planes') is not None else None
         self._detail_key=None
         self._slab_key=None
         self.state.update(detail_enabled=(self.state.render_level if level is None else level)=='auto',detail_depth=spec.get('depth',100.),detail_position=spec.get('position',0.),
-                          detail_frozen=self._detail_frozen is not None)
+                          detail_thickness_um=spec.get('thickness_um'),detail_frozen=self._detail_frozen is not None)
+
+    def thickness_limits_um(self):
+        source=self.render_source
+        minimum=max(1e-9,float(np.min(source.spacing))*1000)
+        maximum=max(minimum*2,float(np.linalg.norm(np.asarray(source.shape[::-1])*source.spacing))*1000)
+        return minimum,maximum
+
+    def thickness_from_slider(self,depth):
+        if depth>=100:return None
+        minimum,maximum=self.thickness_limits_um()
+        return minimum*(maximum/minimum)**(depth/99)
+
+    def slider_from_thickness(self,thickness):
+        if thickness is None:return 100.
+        minimum,maximum=self.thickness_limits_um()
+        return float(np.clip(99*math.log(thickness/minimum)/math.log(maximum/minimum),0,99))
+
+    def physical_slice_thickness_um(self):
+        if float(self.state.detail_depth)>=100:return None
+        value=self.state.detail_thickness_um
+        return self.thickness_from_slider(float(self.state.detail_depth)) if value is None else float(value)
+
+    def migrate_slice_thickness(self):
+        if self._detail_legacy_thickness is None:return
+        depth=self._detail_legacy_thickness
+        thickness=(max(0.,float(self._detail_frozen[-2,3]+self._detail_frozen[-1,3]))*1000
+                   if self._detail_frozen is not None else self.camera_view_span()*2**(-3+6*depth/100)*1000)
+        thickness=max(self.thickness_limits_um()[0],thickness)
+        self.state.update(detail_thickness_um=thickness,detail_depth=self.slider_from_thickness(thickness))
+        self._detail_legacy_thickness=None
 
     def migrate_depth_position(self):
         if self._detail_legacy_position is None:return
@@ -140,8 +178,15 @@ class AutoDetail(SlabSlice):
             if not math.isfinite(depth) or not 0<=depth<=100:raise ValueError('Depth must be between 0 and 100.')
             position=float(spec.get('position',self.state.detail_position))
             if not math.isfinite(position) or not -100<=position<=100:raise ValueError('Slice position must be between −100 and 100.')
+            thickness=spec.get('thickness_um',
+                self.physical_slice_thickness_um() if depth==float(self.state.detail_depth) else self.thickness_from_slider(depth))
+            if thickness is not None:
+                thickness=float(thickness)
+                minimum=self.thickness_limits_um()[0]
+                if not math.isfinite(thickness) or thickness<minimum:raise ValueError(f'Slice thickness must be at least {minimum:.5g} µm.')
+            if 'thickness_um' in spec:depth=self.slider_from_thickness(thickness)
             enabled=bool(spec['enabled']);was_enabled=bool(self.state.detail_enabled)
-            self.state.update(detail_enabled=enabled,detail_depth=depth,detail_position=position,render_error='')
+            self.state.update(detail_enabled=enabled,detail_depth=depth,detail_thickness_um=thickness,detail_position=position,render_error='')
             if was_enabled and not enabled:self.stop_detail_loading()
             if 'freeze' in spec:
                 self._detail_frozen=self.detail_view_planes().copy() if spec['freeze'] else None
@@ -170,7 +215,7 @@ class AutoDetail(SlabSlice):
         corners=np.array([(*p,1.) for p in product(*bounds)]) @ pose.T
         depths=corners[:,:3] @ direction
         value=float(self.state.detail_depth)
-        thickness=float(np.ptp(depths)) if value>=100 else self.camera_view_span()*(2**(-3+6*value/100))
+        thickness=float(np.ptp(depths)) if value>=100 else self.physical_slice_thickness_um()/1000
         thickness=max(float(np.min(self.render_source.spacing)),thickness)
         if report_depth:self.state.detail_depth_um=f'{thickness*1000:.5g} µm'
         centre=float(depths.min())+(float(self.state.detail_position)+100)/200*float(np.ptp(depths))
@@ -231,7 +276,7 @@ class AutoDetail(SlabSlice):
                     camera.GetViewAngle(),camera.GetParallelScale(),float(camera.GetParallelProjection()),
                     self.renderer.GetTiledAspectRatio()),9)),
                 tuple(self.sample_pose_matrix().ravel()),tuple(map(tuple,self.state.crop_bounds)),
-                float(self.state.detail_depth),float(self.state.detail_position),float(self.state.volume_preview_mib),bool(self.state.detail_frozen),
+                float(self.state.detail_depth),self.physical_slice_thickness_um(),float(self.state.detail_position),float(self.state.volume_preview_mib),bool(self.state.detail_frozen),
                 bool(self.window.GetStereoRender()),float(camera.GetEyeAngle()))
 
     def detail_render_start(self,*_):

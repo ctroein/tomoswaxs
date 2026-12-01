@@ -9,7 +9,7 @@ from .orientation import sample_rotation
 STEREO_DISPARITY_FRACTION = .02  # Initial cap, as a fraction of viewer width.
 
 
-def stereo_projection(strength,convergence,depths,*,parallel,scale,width,height,view_angle,horizontal=False):
+def stereo_projection(strength,convergence,depths,*,parallel,scale,width,height,view_angle,horizontal=False,foreground='reduce'):
     """Nominal eye angle, capped by projected near/far disparity in pixels."""
     tangent=math.tan(math.radians(strength/2))
     baseline=2*convergence*tangent
@@ -21,11 +21,19 @@ def stereo_projection(strength,convergence,depths,*,parallel,scale,width,height,
         coefficient=max(abs(1/depth-1/convergence) for depth in depths)*focal_pixels
     limit=width*STEREO_DISPARITY_FRACTION
     predicted=baseline*coefficient
-    limited=predicted>limit*(1+1e-10)
+    # Clip mode retains the nominal baseline. Solve the foreground disparity
+    # equation for depth; background disparity remains unchanged in this mode.
+    clip_near=0.
+    if foreground=='clip' and baseline>0:
+        if parallel:
+            clip_near=max(0.,convergence*(1-limit/(pixels_per_unit*baseline)))
+        else:
+            clip_near=1/(1/convergence+limit/(focal_pixels*baseline))
+    limited=foreground=='reduce' and predicted>limit*(1+1e-10)
     if limited:baseline=limit/coefficient
     return dict(angle=math.degrees(2*math.atan(baseline/(2*convergence))),
                 baseline=baseline,convergence=convergence,limited=limited,
-                disparity=baseline*coefficient,limit=limit)
+                disparity=baseline*coefficient,limit=limit,clip_near=clip_near)
 
 
 def axis_rotation(axis,angle):
@@ -65,13 +73,13 @@ class CameraControls:
         camera.SetClippingRange(near,far)
 
     def init_camera_controls(self):
-        self.state.update(camera_angle=0.,draft_camera_angle=0.,stereo_enabled=False,stereo_strength=2.,stereo_swap=False,stereo_notice='',
+        self.state.update(camera_angle=0.,draft_camera_angle=0.,stereo_enabled=False,stereo_strength=2.,stereo_swap=False,stereo_foreground='reduce',stereo_notice='',
                           stereo_eye_angle=0.,stereo_status='Eye angle 0°. Glasses off.')
         self._stereo_model=None
         self._stereo_main_camera=None
         self._stereo_render_camera=vtk.vtkCamera()
-        self.state.update(draft_stereo_enabled=False,draft_stereo_strength=2.,draft_stereo_swap=False)
-        self.state.client_only('draft_camera_angle','draft_stereo_enabled','draft_stereo_strength','draft_stereo_swap')
+        self.state.update(draft_stereo_enabled=False,draft_stereo_strength=2.,draft_stereo_swap=False,draft_stereo_foreground='reduce')
+        self.state.client_only('draft_camera_angle','draft_stereo_enabled','draft_stereo_strength','draft_stereo_swap','draft_stereo_foreground')
         self.server.controller.trigger('nim_stereo')(self.receive_stereo)
         self.server.controller.trigger('nim_camera_angle')(self.receive_camera_angle)
         self.server.controller.trigger('nim_beam_view')(self.receive_beam_view)
@@ -86,8 +94,12 @@ class CameraControls:
         except (KeyError,TypeError,ValueError):
             self.state.stereo_notice='Use a stereo strength between 0 and 5.'
             return
+        foreground=values.get('foreground',self.state.stereo_foreground)
+        if foreground not in ('reduce','clip'):
+            self.state.stereo_notice='Choose Reduce separation or Clip for close foreground.'
+            return
         with self.state:
-            self.state.update(stereo_enabled=enabled,stereo_strength=strength,stereo_swap=swap,stereo_notice='')
+            self.state.update(stereo_enabled=enabled,stereo_strength=strength,stereo_swap=swap,stereo_foreground=foreground,stereo_notice='')
             self.update_stereo()
 
     def update_stereo(self, **_):
@@ -134,9 +146,12 @@ class CameraControls:
                 self._stereo_model=stereo_projection(strength,convergence,depths,
                     parallel=bool(camera.GetParallelProjection()),scale=camera.GetParallelScale(),
                     width=max(1,width),height=max(1,height),view_angle=camera.GetViewAngle(),
-                    horizontal=bool(camera.GetUseHorizontalViewAngle()))
+                    horizontal=bool(camera.GetUseHorizontalViewAngle()),foreground=self.state.stereo_foreground)
                 angle=self._stereo_model['angle']
                 reason=('Limited to 2% of view width.' if self._stereo_model['limited'] else 'Stereo active.')
+                if self.state.stereo_foreground=='clip':
+                    near=max(camera.GetClippingRange()[0],self._stereo_model['clip_near'])
+                    reason=f'Near plane {near*1000:.5g} µm from camera.'
         if not math.isclose(camera.GetEyeAngle(),angle,rel_tol=1e-10,abs_tol=1e-12):
             camera.SetEyeAngle(angle)
         actual=float(camera.GetEyeAngle())
@@ -152,6 +167,10 @@ class CameraControls:
         render_camera.DeepCopy(camera)
         direction=np.asarray(camera.GetDirectionOfProjection())
         render_camera.SetFocalPoint(*(np.asarray(camera.GetPosition())+direction*self._stereo_model['convergence']))
+        if self._stereo_model['clip_near']>0:
+            near,far=camera.GetClippingRange()
+            near=max(near,self._stereo_model['clip_near'])
+            render_camera.SetClippingRange(near,max(far,near*(1+1e-6)))
         self._stereo_main_camera=camera
         self.renderer.SetActiveCamera(render_camera)
 
@@ -245,10 +264,6 @@ class CameraControls:
         # Put the focal plane at the target depth without forcing an off-centre
         # target onto the screen centre or changing the viewing direction.
         camera.SetFocalPoint(*(position+direction*new_depth))
-        # A live slab's thickness follows zoom; track its newly derived centre.
-        shift=self.orbit_pivot()-pivot
-        camera.SetPosition(*(np.asarray(camera.GetPosition())+shift))
-        camera.SetFocalPoint(*(np.asarray(camera.GetFocalPoint())+shift))
         self.reset_clipping_range()
         self.sync_stereo_camera()
 
@@ -303,12 +318,11 @@ class CameraControls:
             return self.equipment_focus()
         if not self.state.has_volume:return np.zeros(3)
         centre=self.visible_crop_centre()
-        if float(self.state.detail_depth)>=100:return centre
+        if float(self.state.detail_depth)>=100 or self._detail_frozen is None:return centre
         from .auto_detail import region_centre
-        # Only slab depth planes participate, including for frozen regions.
-        # Frustum sides determine loading coverage, not rotation geometry.
-        planes=(self._detail_frozen[-2:] if self._detail_frozen is not None
-                else self.depth_slab_planes(report_depth=False))
+        # A frozen slab is fixed to the sample. Live slicing or stereo clipping
+        # must not make the navigation centre move as the camera turns.
+        planes=self._detail_frozen[-2:]
         local=region_centre(planes,self.crop_world_bounds(self.state.crop_bounds))
         if local is None:return centre
         return (self.sample_pose_matrix() @ np.r_[local,1.])[:3]
@@ -324,12 +338,6 @@ class CameraControls:
         camera.SetFocalPoint(*(pivot+rotation @ (focal-pivot)))
         camera.SetViewUp(*(rotation @ up))
         camera.OrthogonalizeViewUp()
-        # A live slab changes orientation with the camera. Track its derived
-        # centre, preserving the same camera-space offset from that centre.
-        # This makes separate small turns compose like one larger turn.
-        shift=self.orbit_pivot()-pivot
-        camera.SetPosition(*(np.asarray(camera.GetPosition())+shift))
-        camera.SetFocalPoint(*(np.asarray(camera.GetFocalPoint())+shift))
 
     def upright_camera(self):
         camera=self.renderer.GetActiveCamera()
@@ -398,4 +406,7 @@ class CameraControls:
 
     def camera_rendered(self,*_):
         self.sync_camera_angle()
+        self._diagram_data.request()
+        from .depth_diagram import depth_diagram
+        self.state.depth_diagram_svg=depth_diagram(self)
         self.schedule_project_save()

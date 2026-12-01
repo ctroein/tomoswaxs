@@ -130,6 +130,7 @@ class ProjectWorkflow(SampleManagement):
             self.sync_beamline()
             self.reset_camera()
         self.migrate_depth_position()
+        self.migrate_slice_thickness()
         if self._beamline_download_ready:
             self.request_beamline_model(self.state.beamline_level)
 

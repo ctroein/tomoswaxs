@@ -46,4 +46,5 @@
     {context:()=>window.trame.state.get('sample_context'),
      interval:kind => kind === 'camera' && window.trame.state.get('rotation_playing')
        ? 1000/(Number(window.trame.state.get('rotation_fps')) || 20) : 100});
+  window.dispatchEvent(new Event('nim-updates-ready'));
 })();

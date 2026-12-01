@@ -8,7 +8,7 @@
   const KEY = 'nim-uct-saxs.preferences.v1';
   const defaults = () => ({version:1, theme:'system', textScale:100, plotScale:100,
                            rotationFps:20, rotationStep:1.5, voxelArrayMib:null, showAxes:false, showBeam:true,
-                           stereoEnabled:false, stereoStrength:2, stereoSwap:false, cropUnits:'voxel', logIq:false, saxsLockX:false, rememberLayout:true, layout:{height:66, width:50}});
+                           stereoEnabled:false, stereoStrength:2, stereoSwap:false, stereoForeground:'reduce', cropUnits:'voxel', logIq:false, saxsLockX:false, rememberLayout:true, layout:{height:66, width:50}});
   const clamp = (n, low, high, fallback) =>
     typeof n === 'number' && Number.isFinite(n) ? Math.min(high, Math.max(low,n)) : fallback;
   function normalise(raw) {
@@ -26,6 +26,7 @@
     result.stereoEnabled = raw.stereoEnabled === true;
     result.stereoStrength = clamp(raw.stereoStrength,0,5,2);
     result.stereoSwap = raw.stereoSwap === true;
+    if(['reduce','clip'].includes(raw.stereoForeground))result.stereoForeground=raw.stereoForeground;
     if(['voxel','um'].includes(raw.cropUnits))result.cropUnits=raw.cropUnits;
     result.logIq = raw.logIq === true;
     result.saxsLockX = raw.saxsLockX === true;
@@ -134,7 +135,7 @@
   const state = window.trame.state;
   const initialArrayLimit=Number(state.get('volume_preview_mib'));
   let dialog, saveTimer = null, applyingViewPreferences=false;
-  const viewPreferences={showBeam:'beam_visible',stereoEnabled:'draft_stereo_enabled',stereoStrength:'draft_stereo_strength',stereoSwap:'draft_stereo_swap',cropUnits:'crop_units',logIq:'log_iq',saxsLockX:'saxs_lock_x'};
+  const viewPreferences={showBeam:'beam_visible',stereoEnabled:'draft_stereo_enabled',stereoStrength:'draft_stereo_strength',stereoSwap:'draft_stereo_swap',stereoForeground:'draft_stereo_foreground',cropUnits:'crop_units',logIq:'log_iq',saxsLockX:'saxs_lock_x'};
 
   function updateNotice() {
     if (dialog) dialog.querySelector('[data-storage-notice]').textContent = unavailable
@@ -167,7 +168,7 @@
     try {
       for(const [preference,key] of Object.entries(viewPreferences))
         if(!key.startsWith('draft_stereo_'))state.set(key,prefs[preference]);
-      const restoreStereo=()=>window.nimStereo.restore({enabled:prefs.stereoEnabled,strength:prefs.stereoStrength,swap:prefs.stereoSwap});
+      const restoreStereo=()=>window.nimStereo.restore({enabled:prefs.stereoEnabled,strength:prefs.stereoStrength,swap:prefs.stereoSwap,foreground:prefs.stereoForeground});
       if(window.nimStereo)restoreStereo();
       else window.addEventListener('nim-stereo-ready',restoreStereo,{once:true});
     } finally {applyingViewPreferences=false;}
@@ -280,6 +281,7 @@
         const valid=preference==='stereoStrength'
           ? typeof value==='number' && Number.isFinite(value) && value>=0 && value<=5
           : preference==='cropUnits' ? ['voxel','um'].includes(value)
+          : preference==='stereoForeground' ? ['reduce','clip'].includes(value)
           : typeof value==='boolean';
         if(valid && prefs[preference]!==value) {prefs[preference]=value;changed=true;}
       }

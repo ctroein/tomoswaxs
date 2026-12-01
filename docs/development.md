@@ -402,9 +402,17 @@ are additional allocations. A source block larger than the work budget still
 requires one block read. See [Auto detail performance](auto-detail-performance.md)
 for the motivating measurements and implementation follow-up.
 
-`view.volume.auto_detail` optionally stores `enabled`, `depth`, and six
-`frozen_planes` (or null), validated by `projects.py`. Existing manifests need no
-migration. Source/sample changes discard caches and pending requests. A camera
+`view.volume.auto_detail` optionally stores `enabled`, slider `depth`, physical
+`thickness_um` (null at Full), position/reference and six `frozen_planes` (or null),
+validated by `projects.py`. Legacy relative thickness is converted once after
+restoring its saved camera, preserving that view's physical slab thickness.
+Frozen legacy slabs use their plane spacing. New saves retain physical thickness.
+The slider maps logarithmically from finest voxel spacing to the full source
+diagonal, with a separate Full endpoint. A numeric value may exceed that range;
+its stored physical thickness remains authoritative. Neither camera zoom nor
+crop changes rescale it. Client-only numeric/slider drafts share the detail RPC
+queue with position and Freeze; stale acknowledgements preserve newer edits.
+Source/sample changes discard caches and pending requests. A camera
 bookmark changes the camera without discarding the active auto-detail mode.
 
 This first version loads an enclosing rectangular array rather than rendering
@@ -440,8 +448,9 @@ margins when available; view-dependent Auto-detail arrays do not replace that
 cache. Neither beam position nor length sets the zoom. Beam length is 60% of
 the former `max(4.5, diagonal * 1.25)` rule.
 
-`camera.py` derives the sample orbit pivot from the volume centroid of the
-manual XYZ crop intersected with the two depth-slab half-spaces. The camera
+`camera.py` uses the manual crop centre for live slicing and Full depth. For a
+frozen slice it derives the volume centroid of the manual XYZ crop intersected
+with the two saved depth-slab half-spaces. The camera
 frustum does not participate. `depth_slab_planes()` computes depth geometry
 independently of camera translation; `detail_view_planes()` adds frustum sides
 for data-loading coverage and the saved orientation basis. Frozen regions use their saved depth
@@ -461,10 +470,9 @@ centre, or laboratory origin (the model's sample location) without a loaded
 volume. Their viewing distance fits the selected equipment bounds around that
 sample focus, so zoom approaches the sample. Default camera uses the sample scope.
 
-Orbiting rotates camera position, focal point and view-up together. A live slab
-changes orientation during a turn and its centroid can move. Translate position
-and focal point equally by the change in the derived centroid, preserving the
-camera-space offset from that centre. Thus a sequence of separate small angle
+Orbiting rotates camera position, focal point and view-up together about the
+state-derived pivot. A live slab changes orientation during a turn without
+changing that pivot or adding a compensating camera translation. Separate small angle
 edits composes like one large edit, and full turns return to the starting pose
 for cropped, thin and frozen selections. Camera angle deltas use the exact
 geometric heading, never rounded UI state. Zoom, projection and camera distance
@@ -484,8 +492,8 @@ Trame's remote wheel handler dispatches those same native events. Zoom uses the
 derived orbit pivot rather than VTK's previous focal point. Position and focal
 point change together to preserve viewing direction and the pivot's screen
 position. The focal point is placed at the pivot's depth along the view axis,
-preserving intentional off-centre framing. A live slab may change centroid as
-its thickness follows zoom; shift position/focal point equally by that change.
+preserving intentional off-centre framing. Physical slab thickness and both
+live/frozen orbit centres remain fixed during zoom.
 
 `zoom_limits()` uses finest source spacing, excluding coarser resident-array
 spacing. The minimum vertical span is viewport height × finest spacing / 4,
@@ -568,8 +576,8 @@ width (`STEREO_DISPARITY_FRACTION`, an initial tuning value). Field of view,
 parallel scale and viewport size enter through these projection formulas.
 A plane at convergence retains the nominal eye angle regardless of zoom.
 
-Convergence is the camera-axis depth of the existing crop/slab centroid (the
-orbit pivot). If that centre is behind the camera, use a positive visible-depth
+Convergence is the camera-axis depth of the orbit pivot (crop centre for live
+slicing, crop–slab centroid for frozen slicing). If that centre is behind the camera, use a positive visible-depth
 midpoint: harmonic for perspective, arithmetic for parallel. Empty visible
 regions retain an explicit zero-angle diagnostic. These calculations are pure
 functions of current geometry; no previous convergence value is retained.
@@ -579,7 +587,7 @@ viewing direction, up vector, lens and parallel scale, but with its focal depth
 at convergence. It runs after ordinary render-start calculations (priority −1).
 `end_stereo_render()` restores the navigation camera before other end observers
 (priority +1). Never rebase the navigation focal point to implement convergence:
-that changes `camera_view_span()` and feeds back into slab thickness and zoom.
+that changes `camera_view_span()` and feeds back into zoom.
 Camera bookmarks, crop/slab controls and ordinary framing keep their existing
 navigation state. The rendering-only camera does not persist in projects.
 
@@ -612,9 +620,82 @@ L3 array, occupancy construction plus the initial query took 57 ms; changed-view
 queries had a 4.4 ms median (24.6 ms maximum over 24 positions), and repeated
 identical queries took 0.34 ms. Packed occupancy used 0.32 MiB for that sample.
 Diagnostics are under `../data/inspection/stereo-cap-2026-12-01/`.
-An alternative discussed for a later change is clipping very near material
-instead of reducing the whole scene's stereo separation. The current policy
-still caps disparity after computing the material depth range.
+The 3D glasses popup offers `stereo_foreground`: `reduce` (default) or `clip`.
+Include it in the queued stereo tuple and browser preferences. Clip mode keeps
+the nominal baseline B and solves the foreground disparity equation for its
+near plane: z = 1/(1/C + limit/(f B)) for perspective, and
+z = max(0, C (1 − limit/(p B))) for parallel. Here f is pixel focal length,
+p is pixels per world unit, C is convergence and limit is 2% of viewer width.
+Only the render-only stereo camera receives the increased near clipping depth;
+its far plane extends only if needed to keep a valid clipping interval. The
+navigation camera, crop, pivot, loading region and Slice geometry stay unchanged.
+Both eyes use the same camera-parallel cut, applied to all 3D props through
+ordinary renderer clipping. Disabling glasses or selecting Reduce separation
+restores ordinary clipping on the next render. Clip mode leaves background
+disparity uncapped. A future mixed policy should be named **Both**, not Combine;
+only Reduce separation and Clip are currently implemented.
+
+`test_stereo_clipping.py` checks the disparity equations in both projections,
+rendered removal/restoration of foreground, nominal strength, navigation/slab/
+Slice invariants and atomic rejection of invalid modes. The rendering checks
+passed on the system renderer and NVIDIA RTX 4070 Laptop GPU on 2026-12-01.
+`depth_diagram.py` projects the manual crop and its slab intersection onto camera
+depth and orthogonalized camera-up. Keep this basis independent of the slab
+normal, including when a frozen slab passes through parallel. Anchor at the
+manual crop centre and use its half-diagonal as a constant physical reference
+for each schematic axis. Do not refit either axis to each rotated projection.
+The SVG shows the crop outline, slice region, independent stereo near-plane
+exclusion and orbit-centre dot. Near-plane distance is a native tooltip on the
+cutoff and legend entry, with a widened transparent pointer target for the line;
+there is no separate distance caption. Render-end updates run after restoring
+the navigation camera.
+Near/Far labels are HTML beside the SVG, sharing the centred legend's physical
+font size with Plotly (14 × text scale × plot scale). Do not scale their text
+with the SVG viewport. The diagram has no extra top margin. Transient loading
+and no-sample-in-view notices are absolute overlays in the lower-right corner
+of the 3D viewer, so navigation does not add/remove rows in Crop and resolution.
+Browser checks with a delayed L3 read retained the controls panel's 328 px height
+and 568 px scroll height before/during/after loading; diagram and plot labels
+matched at 14 px and 21 px. Diagnostics are under
+`../data/inspection/view-status-2026-12-01/`.
+
+Normalize and snap projected hull coordinates before sorting, then use a
+consistent cross-product ordering. Exact sorting of roundoff-separated clipping
+edge coordinates combined with a tolerant cross product discarded true corners.
+For live slabs, the projected slice must equal the projected crop clipped at its
+near/far X limits. `test_diagram_data.py` checks this over orientations and scales,
+including the serialized SVG polygons, rather than only testing framing stability.
+
+`diagram_data.py` supplies a full-sample object silhouette independently of all
+Automatic detail arrays and Slice data. It prefers L4 when it fits a separate
+16 MiB overview budget, otherwise a fitting coarser level or bounded automatic
+sampling. One asynchronous worker reads the overview and retains it through
+navigation and changes of rendering resolution. Colour-mapping cutoff edits
+reuse the scalar overview. The silhouette uses the mapping's first positive
+opacity threshold, independently of the overall opacity slider; it is visual
+context, not a segmentation. Max-pool occupancy into at most 32,768 representative
+cells, retaining isolated positive voxels, and project their supports to a small
+binary silhouette. Cache identical projections, including during zoom. Use
+source/context/epoch checks and cancellation to reject obsolete results. Overview
+failures are logged and shown beside the diagram. Source changes and server exit
+clear retained arrays and cancel obsolete work.
+
+With the Bamboo CT, the overview was L4 (9.91 MiB); the bounded cloud contained
+21,437 cells and complete diagram generation over 36 orientations took a median
+3.53 ms (maximum 4.49 ms). The initial higher-point-count L4 diagnostic is
+retained under `../data/inspection/depth-silhouette-2026-12-01/`; its timings JSON
+predates the 32,768-cell bound. Browser checks verified an L4 silhouette, unchanged
+silhouette/crop framing during zoom and Automatic refinement, frozen slicing,
+tooltip distance and absence of the old caption row, with no console errors.
+
+`test_diagram_data.py` covers read reuse, contrast changes, source-switch races,
+visible errors, bounded occupancy, stable scale/basis and independence from
+resident preview replacement. Physical-thickness/orbit checks remain in
+`test_slice_controls.py`.
+
+Browser checks with the CT showed the same close-up at nominal 5° in Clip mode
+and reduced 0.288° in Reduce separation mode, and verified preference restoration
+after reload. Browser logs are under `../data/inspection/stereo-clip-2026-12-01/`.
 
 Build the frustum independently of the rendered eye and previous angle.
 Auto-detail side-plane padding uses
@@ -958,7 +1039,8 @@ worker coalesces requests, cancels old chunk reads and checks generation/source/
 sample context before installing an array. Crop handles use the same controller
 on release; intermediate handle movement clips the loaded volume. Rendering
 resolution changes preserve the camera. Crop changes update the independent orbit
-pivot from the crop/slab intersection while leaving camera framing unchanged. Both preserve sample pose, colour mapping and measured scattering.
+pivot from the crop centre, or the crop–slab intersection for a frozen slice,
+while leaving camera framing unchanged. Both preserve sample pose, colour mapping and measured scattering.
 
 Projects save `view.volume = {crop: [[x0,x1],[y0,y1],[z0,z1]], level: "auto" | int}`.
 Standalone viewing remains read-only. Layout snapshots carry `nimControlsVersion`

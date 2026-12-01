@@ -1,8 +1,8 @@
 /* Glasses drafts use the same bounded RPC queue as camera playback. */
 (() => {
-  const state=window.trame.state,fields=['enabled','strength','swap'];
+  const state=window.trame.state,fields=['enabled','strength','swap','foreground'];
   let pending=null,synchronising=false;
-  const read=prefix=>Object.fromEntries(fields.map(field=>[field,state.get(prefix+field)]));
+  const read=prefix=>Object.fromEntries(fields.map(field=>[field,state.get(prefix+field) ?? (field==='foreground'?'reduce':undefined)]));
   const same=(a,b)=>fields.every(field=>a[field]===b[field]);
   function write(values) {
     synchronising=true;
@@ -15,14 +15,17 @@
     values.strength=Number(values.strength);
     if(!Number.isFinite(values.strength))return;
     pending=values;
-    window.nimUpdates.submit('stereo',values,true);
+    if(window.nimUpdates)window.nimUpdates.submit('stereo',values,true);
   }
   function sync() {
     const values=read('stereo_');
     if(pending && !same(values,pending))return;
     pending=null;write(values);
   }
-  window.nimStereo={restore(values) {write(values);submit();}};
+  window.nimStereo={restore(values) {write({foreground:'reduce',...values});submit();}};
+  window.addEventListener('nim-updates-ready',()=>{
+    if(pending)window.nimUpdates.submit('stereo',pending,true);
+  });
   state.addListener(({type,keys=[]})=>{
     if(synchronising)return;
     if(type==='ready' || type==='refresh')sync();

@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 module.exports=async function checkCrop(){
-  const values={detail_position:0,render_level:'auto',volume_preview_mib:64,crop_units:'voxel',crop_origin_um:[-50,-100,-150],crop_spacing_um:[.5,1,2]};
+  const values={detail_position:0,detail_min_um:1,detail_max_um:1000,render_level:'auto',volume_preview_mib:64,crop_units:'voxel',crop_origin_um:[-50,-100,-150],crop_spacing_um:[.5,1,2]};
   for(const axis of 'xyz'){values[`crop_max_${axis}`]=160;values[`crop_draft_${axis}`]={min:0,max:160};}
   const calls=[],copied=[],events=[];
   const listeners=[];let simulateRangeEvents=false;
@@ -60,6 +60,24 @@ module.exports=async function checkCrop(){
   window.nimCrop.position(15,true);
   assert.equal(calls.at(-1)[1].enabled,false,'Depth edits remain available with automatic detail off');
   assert.equal(calls.at(-1)[1].position,15);
+  window.nimCrop.thickness('300');
+  assert.equal(calls.at(-1)[1].thickness_um,300);
+  const wantedDepth=values.detail_depth_draft;
+  values.detail_depth=12;values.detail_thickness_um=25;
+  listeners[0]({type:'dirty-state',keys:['detail_depth','detail_thickness_um']});
+  assert.equal(values.detail_thickness_draft,300,'Old acknowledgements preserve newer physical thickness');
+  values.detail_depth=wantedDepth;values.detail_thickness_um=300;
+  listeners[0]({type:'dirty-state',keys:['detail_depth','detail_thickness_um']});
+  const beforeInvalid=calls.length;window.nimCrop.thickness('0');
+  assert.equal(calls.length,beforeInvalid);
+  window.nimCrop.thickness('');
+  assert.equal(calls.at(-1)[1].depth,100);
+  assert.equal(calls.at(-1)[1].thickness_um,null,'Clearing the number selects Full');
+  window.nimCrop.thickness('300.123456789');
+  values.detail_depth=values.detail_depth_draft;values.detail_thickness_um=300.123456789;
+  listeners[0]({type:'dirty-state',keys:['detail_depth','detail_thickness_um']});
+  window.nimCrop.position(35,true);
+  assert.equal(calls.at(-1)[1].thickness_um,300.123456789,'Display formatting cannot change thickness during position edits');
   values.volume_preview_mib=64;
   window.nimCrop.level('auto');
   assert.equal(calls.at(-1)[0],'volume');

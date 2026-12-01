@@ -40,6 +40,9 @@ class DockWorkspace:
                     interactor_events=('camera_events',['EndAnimation']),EndAnimation=app.camera_rendered,
                     style='width:100%;height:100%')
                 html.Span('ForMAX',v_if=('beamline_visible',),classes='beamline-caption')
+                with html.Div(classes='volume-status',role='status'):
+                    html.Span('Loading volume region…',v_show=('render_loading',))
+                    html.Span('{{ detail_notice }}',v_if=('detail_notice',))
         with DivLayout(app.server, 'nim_iq') as layout:
             layout.root.classes = 'dock-panel'
             app.curve = self.plot('curve')
@@ -83,11 +86,17 @@ class DockWorkspace:
                             raw_attrs=[':aria-pressed="detail_frozen"'])
             with html.Div(classes='detail-depth-row'):
                 html.Label('Slice thickness',raw_attrs=['for="detail-depth"'])
-                html.Input(id='detail-depth',type='range',min=0,max=100,step=1,v_model_number=('detail_depth',),
+                html.Input(id='detail-depth',type='range',min=0,max=100,step='any',v_model_number=('detail_depth_draft',),
                            input='window.nimCrop.detail(false,null,$event.target.value)',change='window.nimCrop.detail(true,null,$event.target.value)',
                            disabled=('detail_frozen || !has_volume || volume_loading',),
-                           title='Thickness of the displayed slab; follows zoom.')
-                html.Span("{{ detail_depth >= 100 ? 'Full' : detail_depth_um }}",classes='detail-depth-value')
+                           title='Physical slice thickness. The right endpoint selects Full.')
+                with html.Span(classes='coordinate-number slice-thickness-number'):
+                    html.Input(id='detail-thickness',type='number',v_model=('detail_thickness_draft',),min=('detail_min_um',),step='any',placeholder='Full',
+                               change='window.nimCrop.thickness($event.target.value)',
+                               keydown_enter='window.nimCrop.thickness($event.target.value)',
+                               __events=[('keydown_enter','keydown.enter.prevent')],
+                               disabled=('detail_frozen || !has_volume || volume_loading',),raw_attrs=['aria-label="Slice thickness (µm)"'])
+                    html.Span('µm',classes='coordinate-unit',raw_attrs=['aria-hidden="true"'])
             with html.Div(classes='detail-position-heading'):
                 html.Label('Slice position',raw_attrs=['for="detail-position"'])
                 html.Span("{{ Number(detail_position_draft).toFixed(1).replace(/\\.0$/, '') + '%' }}",classes='detail-position-value')
@@ -103,7 +112,9 @@ class DockWorkspace:
                 input='window.nimCrop.position($event.target.value)',change='window.nimCrop.position($event.target.value,true)',
                 disabled=(unavailable,),
                 title='Near (−100%) to far (+100%) crop depth; 0% is halfway.',raw_attrs=['aria-label="Slice position"'])
-            html.P('{{ detail_notice }}',v_if=('detail_notice',),role='status',classes='settings-help')
+            html.Div(v_html=('depth_diagram_svg',),classes='depth-diagram',v_if=('has_volume',),
+                     style=("'font-size:' + (14 * ui_text_scale / 100 * ui_plot_scale / 100) + 'px'",))
+            html.P('{{ depth_diagram_error }}',v_if=('depth_diagram_error',),classes='picker-error',role='alert')
             with html.Div(classes='crop-units-row'):
                 html.Label('Units',raw_attrs=['for="crop-units"'])
                 with html.Select(id='crop-units',v_model=('crop_units',),title='Image coordinates before sample orientation. End bounds are exclusive.'):
@@ -157,7 +168,6 @@ class DockWorkspace:
             self.render_status()
 
     def render_status(self):
-        html.P('Loading volume region…',v_if=('render_loading',),role='status',classes='settings-help')
         html.P('{{ render_error }}',v_if=('render_error',),role='alert',classes='picker-error')
 
     def build(self):
