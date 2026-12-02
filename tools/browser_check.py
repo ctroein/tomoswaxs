@@ -186,7 +186,7 @@ def check_projects(page):
     import json
     import numpy as np
     import tifffile
-    from tomoswaxs.volumes import import_tiff
+    from tomoswaxs.volume.source import import_tiff
     with tempfile.TemporaryDirectory(prefix='nim-project-check-') as folder:
         root=Path(folder)
         source=root/'source.tif'

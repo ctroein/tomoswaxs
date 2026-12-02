@@ -80,7 +80,7 @@ are retained outside the repository in
 
 ## Application implications
 
-Current code in `volumes.py` reads a single multiscales image, extracting
+Current code in `volume/source.py` reads a single multiscales image, extracting
 per-level scale and translation through `NgffImage`. Its geometry path does not
 traverse a scene or compose the additional transforms into the viewer's geometry.
 The TIFF and HDF5 importers explicitly write version 0.5.

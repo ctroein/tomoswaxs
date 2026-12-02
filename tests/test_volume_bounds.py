@@ -12,9 +12,9 @@ import numpy as np
 from trame.app import get_server
 
 from sample_fixture import Demo
-from tomoswaxs.volume_bounds import transparent_crop
-from tomoswaxs.volume_viewing import array_source
-from tomoswaxs.volumes import ImportCancelled
+from tomoswaxs.volume.bounds import transparent_crop
+from tomoswaxs.volume.viewing import array_source
+from tomoswaxs.volume.source import ImportCancelled
 
 
 class TransparentBoundsChecks(unittest.TestCase):
@@ -67,7 +67,7 @@ class ContentRefinementChecks(unittest.TestCase):
         source=self.source();manual=source.crop_bounds()
         base=source.preview(1,contrast=(0.,1e-20))
         self.assertEqual(base.level,1)
-        with patch('tomoswaxs.volume_bounds.transparent_crop',wraps=transparent_crop) as scan:
+        with patch('tomoswaxs.volume.bounds.transparent_crop',wraps=transparent_crop) as scan:
             volume=source.preview(1,contrast=(0.,1e-20),refine=True,threshold=1e-21)
             self.assertEqual(scan.call_count,1)
         self.assertEqual(volume.level,0)
@@ -95,7 +95,7 @@ class ContentRefinementChecks(unittest.TestCase):
     def test_refinement_does_not_attempt_a_second_pass(self):
         source=self.pyramid();base=source.preview(1,contrast=(0.,1e-20))
         self.assertEqual(base.level,2)
-        with patch('tomoswaxs.volume_bounds.transparent_crop',wraps=transparent_crop) as scan:
+        with patch('tomoswaxs.volume.bounds.transparent_crop',wraps=transparent_crop) as scan:
             result=source.preview(1,contrast=base.contrast,refine=True,threshold=1e-21)
             self.assertEqual(scan.call_count,1)
         self.assertEqual(result.level,1)
@@ -123,7 +123,7 @@ class ContentRefinementChecks(unittest.TestCase):
             calls.append(values.shape)
             cancel.set()
             return transparent_crop(values,threshold,**kwargs)
-        with patch('tomoswaxs.volume_bounds.transparent_crop',side_effect=scan):
+        with patch('tomoswaxs.volume.bounds.transparent_crop',side_effect=scan):
             with self.assertRaises(ImportCancelled):
                 source.preview(1,cancel,contrast=(0.,1e-20),refine=True,threshold=1e-21)
         self.assertEqual(calls,[(64,64,64)])

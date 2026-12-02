@@ -143,7 +143,7 @@ class BeamlineContext:
     def build_beamline(self):
         self.state.update(beamline_level='sample',beamline_visible=False,beamline_labels=True)
         if self._beamline_model_path is not None:
-            from .beamline_mesh import CadBeamlineModel
+            from .mesh import CadBeamlineModel
             self.beamline=CadBeamlineModel(self.renderer,self._beamline_model_path)
         else:
             self.beamline=BeamlineModel(self.renderer)

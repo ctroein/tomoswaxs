@@ -2,8 +2,8 @@
 
 ## Optional model downloads
 
-`model_store.py` verifies and installs versioned ZIP bundles on the application
-host. `beamline_download.py` requests the configured release on first selection
+`beamline/store.py` verifies and installs versioned ZIP bundles on the application
+host. `beamline/download.py` requests the configured release on first selection
 of Sample surroundings or Endstation when no local CAD model is loaded. Transfer,
 cache checks and extraction run in a worker thread; VTK props are constructed on
 the render thread in a temporary renderer and replace the previous equipment
@@ -11,7 +11,7 @@ only after the full model loads successfully. Progress, Cancel and Retry share a
 small dialog. Cancellation and failed acquisition preserve the previous scene.
 Restored equipment views also request missing assets, preserving the saved camera.
 
-The catalogue is `src/tomoswaxs/beamline_release.json`. Its `formax` entry selects
+The catalogue is `src/tomoswaxs/beamline/release.json`. Its `formax` entry selects
 version `v1` from the `models-v1` GitHub Release: `formax-v1.zip`, 18,006,593 bytes.
 The catalogue pins its checksum and those of `model.json`, `station.vtp` and
 `sample-area.vtp`. Checkout assets and `--beamline-model` take precedence over
@@ -36,7 +36,7 @@ The tool creates `formax-v1.zip`, its `.sha256`, and `beamline_release.json`.
 The ZIP contains only the runtime manifest, referenced meshes and explicit extra
 files. ZIP metadata is deterministic; the VTP files are already compressed.
 Review the ZIP and credits, publish the ZIP/checksum as release assets, then copy
-the generated catalogue into `src/tomoswaxs/beamline_release.json`. Keep published
+the generated catalogue into `src/tomoswaxs/beamline/release.json`. Keep published
 versions immutable; subsequent mesh changes get a new model version. Preparing
 an archive does not upload it or modify the application's catalogue.
 
@@ -102,7 +102,7 @@ rotary platform and spindle are excluded; the black holders and grey handle
 below remain. The parked tomography microscope appears only in Endstation.
 The separate `230390_MAX_IV.STL` is not used in this assembly integration.
 
-`beamline_mesh.py` loads the coloured VTP and applies placement only to the
+`beamline/mesh.py` loads the coloured VTP and applies placement only to the
 equipment actor. CT registration, sample rotation and measured beam position
 retain their existing laboratory frame. The **Scene** menu has three exclusive
 levels: Sample (default), Sample surroundings and Endstation. Each selection fits
@@ -271,8 +271,8 @@ motor position is applied to this first model.
 
 ## Implementation
 
-`beamline.py` owns the primitive components and shared scene/camera behaviour.
-`beamline_mesh.py` loads the station/sample-area meshes and combines them with
+`beamline/scene.py` owns the primitive components and shared scene/camera behaviour.
+`beamline/mesh.py` loads the station/sample-area meshes and combines them with
 the primitive motor stack. Mechanical poses are not driven by scan metadata. Station labels give way to motor labels below
 a 650 mm view span.
 

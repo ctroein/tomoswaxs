@@ -3,7 +3,7 @@ from collections import OrderedDict
 import threading
 
 import numpy as np
-from .volumes import ImportCancelled
+from .source import ImportCancelled
 
 
 def plane_level(source,pixel_size):

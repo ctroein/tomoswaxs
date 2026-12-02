@@ -57,7 +57,7 @@ class ModelRelease:
 
 def configured_release():
     """The catalogue stays empty until a model release is published."""
-    raw=json.loads(Path(__file__).with_name('beamline_release.json').read_text())
+    raw=json.loads(Path(__file__).with_name('release.json').read_text())
     return ModelRelease.from_dict(raw['formax']) if raw.get('formax') else None
 
 

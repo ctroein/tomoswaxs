@@ -12,7 +12,7 @@ import numpy as np
 from trame.app import get_server
 
 from sample_fixture import Demo
-from tomoswaxs.auto_detail import box_planes,region_vertices,region_centre,enclosing_crop
+from tomoswaxs.volume.detail import box_planes,region_vertices,region_centre,enclosing_crop
 from tomoswaxs.projects import validate_view
 
 
@@ -42,7 +42,7 @@ class AutoDetailChecks(unittest.TestCase):
             self.assertTrue(np.all(local>=bounds[:,0]) and np.all(local<=bounds[:,1]))
 
     def test_frozen_slab_loading_uses_current_frustum_after_pan(self):
-        from tomoswaxs.slab_slice import slab_frame
+        from tomoswaxs.volume.slice import slab_frame
         app=self.app();app.window.SetSize(240,160);app.zoom_camera(8)
         depth=(math.log2(.150/app.camera_view_span())+3)*100/6
         app.receive_auto_detail(dict(enabled=True,depth=depth,position=0,freeze=True),app.state.sample_context)
@@ -136,7 +136,7 @@ class AutoDetailChecks(unittest.TestCase):
 
     def test_full_depth_position_moves_section_without_clipping_crop(self):
         from itertools import product
-        from tomoswaxs.slab_slice import slab_frame
+        from tomoswaxs.volume.slice import slab_frame
         app=self.app();bounds=np.asarray(app.crop_world_bounds(app.state.crop_bounds)).reshape(3,2)
         corners=np.array(list(product(*bounds)));centres=[];required=[]
         for position in (-100,0,100):
@@ -152,7 +152,7 @@ class AutoDetailChecks(unittest.TestCase):
 
     def test_position_endpoints_follow_crop_depth_with_off_centre_focus(self):
         from itertools import product
-        from tomoswaxs.slab_slice import slab_frame
+        from tomoswaxs.volume.slice import slab_frame
         app=self.app();camera=app.renderer.GetActiveCamera()
         crop=[[10,50],[20,100],[30,120]]
         app.publish_crop(dict(crop=crop,level='auto'));app.set_crop_planes(crop)
@@ -245,7 +245,7 @@ class AutoDetailChecks(unittest.TestCase):
         asyncio.run(run())
 
     def test_fixed_level_depth_freeze_orbit_and_saved_view(self):
-        from tomoswaxs.slab_slice import slab_frame
+        from tomoswaxs.volume.slice import slab_frame
         app=self.app();app.state.render_level='2'
         app._render_spec=dict(crop=tuple(map(tuple,app.state.crop_bounds)),level=2)
         loaded=app.render_source.preview(8,level=2)
@@ -345,7 +345,7 @@ class AutoDetailChecks(unittest.TestCase):
         app=self.app()
         async def run():
             app.renderer.GetActiveCamera().Zoom(8)
-            with patch('tomoswaxs.volumes.np.percentile',side_effect=AssertionError('Unexpected percentile')):
+            with patch('tomoswaxs.volume.source.np.percentile',side_effect=AssertionError('Unexpected percentile')):
                 app.receive_auto_detail(dict(enabled=True,depth=20),app.state.sample_context)
                 await self.settled(app)
             self.assertFalse(app.state.render_error)

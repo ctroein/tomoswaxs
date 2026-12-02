@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 
-from tomoswaxs.saxs_workflow import SaxsWorkflow
+from tomoswaxs.scattering.workflow import SaxsWorkflow
 
 
 class SaxsPickerChecks(unittest.TestCase):

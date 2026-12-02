@@ -1,6 +1,6 @@
 """Dockable volume and SWAXS panels, independent of application controls."""
 from trame.ui.html import DivLayout
-from .saxs_ui import build_saxs_panel
+from .scattering.ui import build_saxs_panel
 from trame.widgets import dockview, html, plotly, quasar, vtk as vtk_widgets
 
 

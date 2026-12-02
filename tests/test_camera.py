@@ -8,7 +8,7 @@ from sample_fixture import Demo
 
 class CameraChecks(unittest.TestCase):
     def region(self,app):
-        from tomoswaxs.auto_detail import region_vertices
+        from tomoswaxs.volume.detail import region_vertices
         planes=(app._detail_frozen[-2:] if app._detail_frozen is not None
                 else app.depth_slab_planes(report_depth=False))
         if app.state.detail_depth>=100:planes=np.empty((0,4))
@@ -67,7 +67,7 @@ class CameraChecks(unittest.TestCase):
         camera=app.capture_view()['camera']
         np.testing.assert_allclose(pivot,app.visible_crop_centre(),atol=1e-10)
         app.receive_auto_detail(dict(enabled=False,depth=0,position=40,freeze=True),app.state.sample_context)
-        from tomoswaxs.auto_detail import region_centre
+        from tomoswaxs.volume.detail import region_centre
         local=region_centre(app._detail_frozen[-2:],app.crop_world_bounds(app.state.crop_bounds))
         np.testing.assert_allclose(app.orbit_pivot(),(app.sample_pose_matrix()@np.r_[local,1.])[:3],atol=1e-10)
         self.assertFalse(np.allclose(app.orbit_pivot(),pivot))
@@ -79,7 +79,7 @@ class CameraChecks(unittest.TestCase):
             before=(cam.GetPosition(),cam.GetFocalPoint(),cam.GetViewUp())
             app.receive_auto_detail(dict(enabled=False,depth=depth,position=position,freeze=freeze),app.state.sample_context)
             self.assertEqual((cam.GetPosition(),cam.GetFocalPoint(),cam.GetViewUp()),before)
-            from tomoswaxs.auto_detail import region_centre
+            from tomoswaxs.volume.detail import region_centre
             local=(app.crop_world_bounds(app.state.crop_bounds).reshape(3,2).mean(axis=1) if depth>=100 or not freeze else
                    region_centre(app._detail_frozen[-2:] if freeze else app.depth_slab_planes(report_depth=False),app.crop_world_bounds(app.state.crop_bounds)))
             expected=(app.sample_pose_matrix()@np.r_[local,1.])[:3]

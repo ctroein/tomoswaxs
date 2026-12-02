@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from importlib.metadata import version as package_version
 from pathlib import Path
-from .sources import is_http_url, source_location
+from ..sources import is_http_url, source_location
 import math
 import json
 import fcntl
@@ -217,7 +217,7 @@ class VolumeSource:
             raise ValueError('This import is incomplete; open a completed OME-Zarr dataset.')
         try:
             if remote:
-                from .http_sources import read_http_multiscales
+                from .http import read_http_multiscales
                 multiscales=read_http_multiscales(self.path)
             else:
                 multiscales = ngff.from_ngff_zarr(self.path)
@@ -345,7 +345,7 @@ class VolumeSource:
         origin=origin+np.asarray([s.start for s in selection][::-1])*scale
         volume=Volume(values,scale*stride,origin,(low,high),self.path,self,level,stride,crop,selection,requested)
         if refine:
-            from .volume_bounds import refine_preview
+            from .bounds import refine_preview
             return refine_preview(volume,budget_mib,low+(high-low)*9000/65535 if threshold is None else threshold,cancel,cache)
         return volume
 

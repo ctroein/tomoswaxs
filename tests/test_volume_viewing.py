@@ -13,8 +13,8 @@ from trame.app import get_server
 
 from sample_fixture import Demo
 from tomoswaxs.projects import Project, validate_view
-from tomoswaxs.volume_viewing import array_source
-from tomoswaxs.volumes import ImportCancelled, VolumeSource, import_tiff
+from tomoswaxs.volume.viewing import array_source
+from tomoswaxs.volume.source import ImportCancelled, VolumeSource, import_tiff
 
 
 class CropChecks(unittest.TestCase):

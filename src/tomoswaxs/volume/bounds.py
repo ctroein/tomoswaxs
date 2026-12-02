@@ -37,7 +37,7 @@ def transparent_crop(values, threshold, *, empty_none=False, cancel=None):
 
 def _check_cancel(cancel):
     if cancel is not None and cancel.is_set():
-        from .volumes import ImportCancelled
+        from .source import ImportCancelled
         raise ImportCancelled('Load cancelled.')
 
 

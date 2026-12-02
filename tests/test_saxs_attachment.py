@@ -53,7 +53,7 @@ class SaxsAttachmentChecks(unittest.TestCase):
             async def run():
                 await app.attach_saxs_path(first);await app._saxs_task
                 previous=deepcopy(app._saxs_config);scan=app.saxs_scans[0]
-                with self.assertLogs('tomoswaxs.saxs_workflow',level='ERROR'):
+                with self.assertLogs('tomoswaxs.scattering.workflow',level='ERROR'):
                     await app.attach_saxs_path(root/'missing_eiger_integrated.h5')
                 self.assertEqual(app._saxs_config,previous)
                 self.assertIs(app.saxs_scans[0],scan)

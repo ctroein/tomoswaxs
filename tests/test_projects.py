@@ -16,7 +16,7 @@ from trame.app import get_server
 
 from sample_fixture import Demo
 from tomoswaxs.projects import Project, legacy_axis
-from tomoswaxs.volumes import VolumeSource, import_tiff
+from tomoswaxs.volume.source import VolumeSource, import_tiff
 
 
 class ProjectChecks(unittest.TestCase):

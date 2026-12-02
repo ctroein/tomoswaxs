@@ -8,10 +8,10 @@ import dask.array as da
 import numpy as np
 import vtk
 
-from .volumes import VolumeSource, ImportCancelled
-from .auto_detail import AutoDetail
-from .sources import source_name
-from .orientation import sample_rotation
+from .source import VolumeSource, ImportCancelled
+from .detail import AutoDetail
+from ..sources import source_name
+from ..orientation import sample_rotation
 
 
 def array_source(values, spacing, origin):

@@ -14,8 +14,8 @@ import vtk
 from trame.app import get_server
 
 from sample_fixture import Demo
-from tomoswaxs.beamline_mesh import CadBeamlineModel
-from tomoswaxs.model_store import ModelDownloadError
+from tomoswaxs.beamline.mesh import CadBeamlineModel
+from tomoswaxs.beamline.store import ModelDownloadError
 
 
 class BeamlineDownloadChecks(unittest.IsolatedAsyncioTestCase):
@@ -38,7 +38,7 @@ class BeamlineDownloadChecks(unittest.IsolatedAsyncioTestCase):
         return app
 
     async def test_download_is_lazy_and_reused_across_levels(self):
-        with patch('tomoswaxs.beamline_download.ensure_model',return_value=self.manifest) as ensure:
+        with patch('tomoswaxs.beamline.download.ensure_model',return_value=self.manifest) as ensure:
             app=self.app();before=app.capture_view();ensure.assert_not_called()
             app.select_beamline_level('area')
             self.assertTrue(app.state.beamline_model_loading)
@@ -65,7 +65,7 @@ class BeamlineDownloadChecks(unittest.IsolatedAsyncioTestCase):
         app=self.app();app._beamline_release=None;app.select_beamline_level('area')
         saved=app.capture_view();app.select_beamline_level('sample')
         app._beamline_release=object();app._beamline_download_ready=True
-        with patch('tomoswaxs.beamline_download.ensure_model',return_value=self.manifest):
+        with patch('tomoswaxs.beamline.download.ensure_model',return_value=self.manifest):
             app.restore_view(saved);await app._beamline_download_task
         self.assertIsInstance(app.beamline,CadBeamlineModel)
         for key in ('position','focal_point','view_up','view_angle','parallel_scale','parallel_projection'):
@@ -77,7 +77,7 @@ class BeamlineDownloadChecks(unittest.IsolatedAsyncioTestCase):
         # may leak into the live renderer or replace the previous equipment.
         document=json.loads(self.manifest.read_text());document['sample_area_geometry']='missing.vtp'
         self.manifest.write_text(json.dumps(document))
-        with patch('tomoswaxs.beamline_download.ensure_model',return_value=self.manifest),self.assertLogs('tomoswaxs.beamline_download',level='ERROR'):
+        with patch('tomoswaxs.beamline.download.ensure_model',return_value=self.manifest),self.assertLogs('tomoswaxs.beamline.download',level='ERROR'):
             app.select_beamline_level('area');await app._beamline_download_task
         self.assertIs(app.beamline,original)
         self.assertEqual(app.renderer.GetActors().GetNumberOfItems(),actors)
@@ -85,7 +85,7 @@ class BeamlineDownloadChecks(unittest.IsolatedAsyncioTestCase):
         self.assertIn('missing',app.state.beamline_download_error)
         self.assertTrue(app.state.show_beamline_download)
         document['sample_area_geometry']='geometry.vtp';self.manifest.write_text(json.dumps(document))
-        with patch('tomoswaxs.beamline_download.ensure_model',return_value=self.manifest):
+        with patch('tomoswaxs.beamline.download.ensure_model',return_value=self.manifest):
             app.retry_beamline_download();await app._beamline_download_task
         self.assertIsInstance(app.beamline,CadBeamlineModel)
         self.assertFalse(app.state.beamline_download_error)
@@ -96,7 +96,7 @@ class BeamlineDownloadChecks(unittest.IsolatedAsyncioTestCase):
             entered.set()
             while not cancelled():time.sleep(.005)
             raise ModelDownloadError('Network stopped after cancellation')
-        with patch('tomoswaxs.beamline_download.ensure_model',side_effect=slow):
+        with patch('tomoswaxs.beamline.download.ensure_model',side_effect=slow):
             app.select_beamline_level('area')
             self.assertTrue(await asyncio.to_thread(entered.wait,2))
             app.select_beamline_level('sample');await app._beamline_download_task

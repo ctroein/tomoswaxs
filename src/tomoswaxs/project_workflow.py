@@ -13,9 +13,9 @@ from trame.widgets import html, quasar
 
 from .projects import Project, VIEW_FIELDS, legacy_axis, validate_view
 from .sample_management import SampleManagement
-from .volumes import VolumeSource, import_tiff, ImportCancelled, logical_path, import_hdf5
+from .volume.source import VolumeSource, import_tiff, ImportCancelled, logical_path, import_hdf5
 from .sources import http_url, source_name, source_stem
-from .beamline import beamline_view
+from .beamline.scene import beamline_view
 
 
 class ProjectWorkflow(SampleManagement):
@@ -458,7 +458,7 @@ class ProjectWorkflow(SampleManagement):
                     raise ValueError('Select a directory.')
                 self._list_volume_directory(path)
                 return
-            from .volumes import is_ome_zarr
+            from .volume.source import is_ome_zarr
             if self.state.picker_mode=='project':
                 if path.is_dir() and (navigate or not (path/'project.json').is_file()):
                     self._list_volume_directory(path); return

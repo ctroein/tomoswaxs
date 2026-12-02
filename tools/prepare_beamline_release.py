@@ -9,7 +9,7 @@ from urllib.parse import quote
 import zipfile
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
-from tomoswaxs.model_store import ModelRelease,_filename,_validate_manifest
+from tomoswaxs.beamline.store import ModelRelease,_filename,_validate_manifest
 
 
 def prepare(manifest,destination,version,tag,extras=()):

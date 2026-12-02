@@ -8,7 +8,7 @@ from vtk.util.numpy_support import vtk_to_numpy
 from trame.app import get_server
 
 from sample_fixture import Demo
-from tomoswaxs.slab_slice import slab_frame
+from tomoswaxs.volume.slice import slab_frame
 from tomoswaxs.projects import validate_view
 
 

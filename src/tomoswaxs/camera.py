@@ -319,7 +319,7 @@ class CameraControls:
         if not self.state.has_volume:return np.zeros(3)
         centre=self.visible_crop_centre()
         if float(self.state.detail_depth)>=100 or self._detail_frozen is None:return centre
-        from .auto_detail import region_centre
+        from .volume.detail import region_centre
         # A frozen slab is fixed to the sample. Live slicing or stereo clipping
         # must not make the navigation centre move as the camera turns.
         planes=self._detail_frozen[-2:]
@@ -407,6 +407,6 @@ class CameraControls:
     def camera_rendered(self,*_):
         self.sync_camera_angle()
         self._diagram_data.request()
-        from .depth_diagram import depth_diagram
+        from .volume.diagram import depth_diagram
         self.state.depth_diagram_svg=depth_diagram(self)
         self.schedule_project_save()

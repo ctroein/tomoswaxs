@@ -1,7 +1,7 @@
 """Explicit in-memory sample for tests that exercise loaded-sample controls."""
 import numpy as np
 from tomoswaxs.app import Demo as Application
-from tomoswaxs.volume_viewing import array_source
+from tomoswaxs.volume.viewing import array_source
 
 
 def Demo(*args,**kwargs):

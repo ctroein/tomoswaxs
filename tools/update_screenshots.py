@@ -99,10 +99,10 @@ def serve(args,config,volume,scans):
     import asyncio
     import numpy as np
     from tomoswaxs.app import Demo
-    from tomoswaxs.volumes import VolumeSource
+    from tomoswaxs.volume.source import VolumeSource
     from tomoswaxs.projects import Project
-    from tomoswaxs.registration import positions
-    from tomoswaxs.beamline_mesh import default_beamline_model
+    from tomoswaxs.scattering.registration import positions
+    from tomoswaxs.beamline.mesh import default_beamline_model
 
     source=VolumeSource(volume)
     app=Demo(volume=source.preview(min(16,config['voxel_array_mib'])),

@@ -4,7 +4,7 @@ import unittest
 import numpy as np
 
 from tomoswaxs.camera import stereo_projection
-from tomoswaxs.volume_viewing import array_source
+from tomoswaxs.volume.viewing import array_source
 import test_volume_shader as rendering_fixture
 
 

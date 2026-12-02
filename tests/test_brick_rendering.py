@@ -6,7 +6,7 @@ import numpy as np
 from vtk.util.numpy_support import vtk_to_numpy
 
 from tools.brick_rendering import partition_boxes, brick_order, Brick, physical_crop
-from tomoswaxs.volume_viewing import array_source
+from tomoswaxs.volume.viewing import array_source
 
 
 class BrickChecks(unittest.TestCase):

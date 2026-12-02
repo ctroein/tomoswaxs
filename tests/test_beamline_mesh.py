@@ -9,7 +9,7 @@ import numpy as np
 import vtk
 from trame.app import get_server
 
-from tomoswaxs.beamline_mesh import CadBeamlineModel,placement
+from tomoswaxs.beamline.mesh import CadBeamlineModel,placement
 from sample_fixture import Demo
 
 

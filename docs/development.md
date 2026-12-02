@@ -5,7 +5,7 @@ For the web interface, see the [user guide](user-guide.md).
 Near-term priorities and investigation topics are in [planned work](planned-work.md).
 
 The optional [ForMAX equipment context](beamline-model.md) shares the µCT
-renderer. `beamline.py` owns its geometry, labels and presets; the model notes
+renderer. `beamline/scene.py` owns its geometry, labels and presets; the model notes
 record published dimensions, estimated parts and camera-state persistence.
 
 Startup has no specimen: an invisible 2³ zero buffer only initializes VTK.
@@ -285,7 +285,7 @@ after a beam update. Browser storage failure must not stop the app.
 
 ## Coordinate interactions
 
-`auto_detail.py` computes a convex camera frustum/slab in image coordinates,
+`volume/detail.py` computes a convex camera frustum/slab in image coordinates,
 intersects it with the manual crop, and reads the enclosing axis-aligned box.
 Its temporary data window never overwrites `crop_bounds` or `_render_spec`, nor
 changes the camera focal point. VTK clipping planes are transformed from image
@@ -329,14 +329,14 @@ normalised during restoration.
 Browser-local depth-centre drafts reject stale acknowledgements. Crop reset batches all three client drafts and
 suppresses range callbacks through Vue's next tick before submitting one crop.
 
-`slab_slice.py` shares the depth plane and orientation with the viewing slab,
+`volume/slice.py` shares the depth plane and orientation with the viewing slab,
 including frozen regions. `centre_plane_frame()` projects the manual crop centre
 onto that plane and derives the in-plane basis from camera orientation (or the
 saved frozen basis). The extent is the complete crop/plane intersection; 3D
 frustum sides, camera pan/zoom, resident-array trimming and auto-detail coverage
 do not determine the 2D extent. Its independent asynchronous reader chooses the coarsest
 OME-Zarr level meeting the section viewport's pixel pitch. The tab reports this
-source level. `plane_data.py` linearly interpolates 64² output tiles, reading each
+source level. `volume/plane.py` linearly interpolates 64² output tiles, reading each
 tile's small 3D enclosure through the shared decoded-chunk cache. Oversized
 enclosures subdivide recursively; oblique planes never require their entire
 bounding volume in RAM. Dask task graphs are materialized once per section and
@@ -394,7 +394,7 @@ occupied 2.19 MiB initially and 2.50 MiB after the strip. Initial-read compariso
 are affected by filesystem-cache state. Final profiles are under
 `../data/inspection/plane-tiles-2026-11-29/results-final.json`.
 
-Automatic requests share `volume_viewing.py`'s cancellable worker. Coverage tests
+Automatic requests share `volume/viewing.py`'s cancellable worker. Coverage tests
 use the actual visible region; fetched boxes have 12% extra coverage on each
 image axis, clamped to manual Crop. Existing useful detail stays resident during
 motion. A small coarse array may be retained as fallback (up to 8 MiB, normally
@@ -410,7 +410,7 @@ region and satisfy the current size limit; late coarser results cannot overwrite
 useful finer detail. Sample/control changes cancel queued work and reject old
 generations/contexts. Refinement preserves colour mapping, camera, pose and SAXS.
 
-`volume_cache.py` maintains a byte-bounded decoded-block LRU through public Dask
+`volume/cache.py` maintains a byte-bounded decoded-block LRU through public Dask
 APIs. Its limit is twice the voxel-array limit, clamped to 8–256 MiB, in addition
 to rendered arrays. Hits copy only the selected voxels. Misses use up to four
 workers; the largest block and array budget reduce concurrency for large blocks.
@@ -665,7 +665,7 @@ only Reduce separation and Clip are currently implemented.
 rendered removal/restoration of foreground, nominal strength, navigation/slab/
 Slice invariants and atomic rejection of invalid modes. The rendering checks
 passed on the system renderer and NVIDIA RTX 4070 Laptop GPU on 2026-12-01.
-`depth_diagram.py` projects the manual crop and its slab intersection onto camera
+`volume/diagram.py` projects the manual crop and its slab intersection onto camera
 depth and orthogonalized camera-up. Keep this basis independent of the slab
 normal, including when a frozen slab passes through parallel. Anchor at the
 manual crop centre and use its half-diagonal as a constant physical reference
@@ -692,7 +692,7 @@ For live slabs, the projected slice must equal the projected crop clipped at its
 near/far X limits. `test_diagram_data.py` checks this over orientations and scales,
 including the serialized SVG polygons, rather than only testing framing stability.
 
-`diagram_data.py` supplies a full-sample object silhouette independently of all
+`volume/diagram_data.py` supplies a full-sample object silhouette independently of all
 Automatic detail arrays and Slice data. It prefers L4 when it fits a separate
 16 MiB overview budget, otherwise a fitting coarser level or bounded automatic
 sampling. One asynchronous worker reads the overview and retains it through
@@ -808,7 +808,7 @@ verified against the target machine's graphics libraries and drivers.
 
 ## OME-Zarr volume access and TIFF import
 
-`volumes.py` uses ngff-zarr 0.53 for native OME-Zarr access. `VolumeSource` exposes
+`volume/source.py` uses ngff-zarr 0.53 for native OME-Zarr access. `VolumeSource` exposes
 metadata, lazy levels, region reads and point sampling. Its bounded preview is
 separate from source data. VTK uses that preview.
 
@@ -818,7 +818,7 @@ identity independently of filesystem paths. Project CT records contain either
 existing path records retain their meaning. Remote metadata supplies spacing and
 translation; remote sources have no local import sidecar to edit.
 
-`http_sources.py` uses ngff-zarr's public bytes-mapping reader for Zarr v2,
+`volume/http.py` uses ngff-zarr's public bytes-mapping reader for Zarr v2,
 fetching complete objects through obstore. This supports GET-only services such
 as hdf5-zarr-server. Native partial reads against that service otherwise issue
 HEAD requests, receive 405, and can silently substitute fill values. The mapping
@@ -904,7 +904,7 @@ values and shapes with the scattering output.
 
 ## Measured SWAXS adapter and selection
 
-`scattering_data.py` reads integrated ForMAX HDF5 files and accompanying motor
+`scattering/data.py` reads integrated ForMAX HDF5 files and accompanying motor
 metadata with h5py, always read-only. `MeasurementIndex` keeps per-frame recorded
 X/Y/angle arrays separately from nominal title-derived X/rotation axes. The
 initial adapter accepts `mesh swaxs_x … tomo_ry …`, validates frame and axis
@@ -921,12 +921,12 @@ The workflow clears inactive scan caches. HDF5 storage chunks may cover more
 than the requested frame. Errors and uncertainty in units/placement must remain
 visible. The stored I(q) is not a simple cake mean.
 
-`saxs_workflow.py` owns source attachment, sample lifecycle, persisted selection,
+`scattering/workflow.py` owns source attachment, sample lifecycle, persisted selection,
 parameterized CT registration and a single latest-pending background reader. Blocking
 h5py work runs through `asyncio.to_thread`. Generation and sample-context tokens
 discard obsolete results. CT-driven reads do not snap the continuous CT pose.
 Sources and plots change together; a failed source attachment preserves the
-previous source. `saxs_ui.py` defines the detachable `nim_saxs` panel.
+previous source. `scattering/ui.py` defines the detachable `nim_saxs` panel.
 GUI `attach_saxs_path()` merges scan references by resolved integrated-file path,
 retaining existing indices, selection, registration and pinned curves. Loading
 one file or a directory repeatedly does not duplicate entries. Low-level
@@ -968,7 +968,7 @@ readback, rapid selection, linked CT positioning and detached-panel return.
 
 ## SWAXS comparison and q-band map
 
-`swaxs_tools.py` owns session-local pinned curve snapshots (maximum 16) and the
+`scattering/tools.py` owns session-local pinned curve snapshots (maximum 16) and the
 optional `qmap` dock panel. Pinning copies the completed measurement's q/I arrays,
 not an in-flight selection. Individual removal and current-curve visibility
 control the actual Plotly traces, including exported figures. Pins reset when
@@ -1015,7 +1015,7 @@ one run with filesystem caching; this is not a cold-storage benchmark.
 
 ## Panel image export
 
-`image_export.py` owns bounded export snapshots and PNG/PDF generation;
+`exporting/images.py` owns bounded export snapshots and PNG/PDF generation;
 `assets/image-export.js` provides one browser-local dialog in the panel's own
 document, including detached windows. Its preferences are stored separately at
 `tomoswaxs.image-export.v1`. The header export action replaces Plotly's separate
@@ -1029,7 +1029,7 @@ curves/text remain vector. Logical layout units use 96 pixels/inch; text points
 are converted by 96/72. PNG gets the exact requested dimensions and pHYs DPI.
 ReportLab places rendered VTK PNGs at the physical PDF page size.
 
-`export_scene.py` snapshots camera, pose, crop/depth planes, lookup/opacity
+`exporting/scene.py` snapshots camera, pose, crop/depth planes, lookup/opacity
 functions, stereo settings and visible props. It clones scene props/mappers and
 uses worker-owned rendering windows and graphics resources. No live window size,
 camera, transfer function or resident image is modified. Automatic 3D selection
@@ -1056,7 +1056,7 @@ Poppler; PNG dimensions/DPI and unchanged live camera/crop were verified.
 
 The current icon inventory is in `src/tomoswaxs/assets/icons/README.md`.
 Application icons use Quasar’s Material Icons names through `QIcon` in `ui.py`,
-`workspace.py` and `saxs_ui.py`. CSS supplies the theme accent. Rotation settings
+`workspace.py` and `scattering/ui.py`. CSS supplies the theme accent. Rotation settings
 uses `tune`; panel pop-out/return uses `open_in_new`, rotated for return.
 
 ## UI and dock workspace structure
@@ -1064,7 +1064,7 @@ uses `tune`; panel pop-out/return uses `open_in_new`, rotated for return.
 `app.py` coordinates scientific state, VTK rendering and plot data. `ui.py` builds
 application controls and dialogs. `workspace.py` builds the volume, Slice, SWAXS 1D, cake,
 q-band map and Crop and resolution templates, plus the shared tab header and
-Dockview widget. `saxs_ui.py` builds the SWAXS measurements template. Build these named templates outside the
+Dockview widget. `scattering/ui.py` builds the SWAXS measurements template. Build these named templates outside the
 main layout context so Dockview can host them without duplicate root content.
 
 `assets/workspace.js` manages docking, panel recovery and default arrangements
@@ -1146,8 +1146,8 @@ relink chooser; it preserves the selected sample-to-locate.
 
 ## Volume crop and resolution
 
-`volume_viewing.py` owns control state, crop-box interaction and a single
-background rendering-load worker. `VolumeSource` in `volumes.py` plans crops
+`volume/viewing.py` owns control state, crop-box interaction and a single
+background rendering-load worker. `VolumeSource` in `volume/source.py` plans crops
 at each stored level before computing any array. Crop bounds are XYZ integer
 cell indices at full resolution, with exclusive ends. Physical level transforms
 (including translated downsampling centres) map these bounds to ZYX chunk reads.
@@ -1201,13 +1201,29 @@ The Python distribution, command and import package are `tomoswaxs`; the display
 application name is TomoSWAXS. `project_info.py` holds the About identity and
 copyright attribution. The root `LICENSE` is included in built packages.
 
-Within `src/tomoswaxs/`, `app.py` coordinates state and rendering, `ui.py` builds
-controls and dialogs, and `workspace.py` defines dock panels. `projects.py`
-validates and saves project manifests; `project_workflow.py` manages sample and
-project operations. `saved_views.py` manages pose/camera bookmarks. `volumes.py`
-reads OME-Zarr and imports TIFF/HDF5; `volume_viewing.py` manages crop and resolution
-loads. `orientation.py` defines coordinate transforms. Browser scripts, styles,
-icons and logos are in `assets/`.
+The Python source is grouped by domain:
+
+```text
+src/tomoswaxs/
+  app.py                 application composition and command-line entry point
+  ui.py, workspace.py    shared controls, dialogs and dock workspace
+  volume/                CT sources/import, caching, crop/detail and Slice
+  scattering/            measured SWAXS data, registration, controls and tools
+  beamline/              equipment geometry, CAD, downloads and release catalogue
+  exporting/             image export and independent scene snapshots
+  assets/                browser scripts, styles, icons and logos
+```
+
+`projects.py` validates and saves manifests; `project_workflow.py` and
+`sample_management.py` manage project/sample operations. `saved_views.py` manages
+pose/camera bookmarks. Shared camera navigation, graphics-device selection,
+orientation and stereo helpers remain at the package root. Root `sources.py`
+handles local/URL identity; `volume/source.py` reads and imports CT image data.
+
+Each subpackage has a lightweight `__init__.py`. Import implementations directly,
+for example `from tomoswaxs.volume.source import VolumeSource`. `app.py` composes
+the domain workflows; the command and `tomoswaxs.app` entry point remain stable.
+The model catalogue is packaged beside its loader as `beamline/release.json`.
 
 Python integration tests and JavaScript checks are in `tests/`.
 `tools/browser_check.py` exercises the installed GUI;
@@ -1240,7 +1256,7 @@ actual Bamboo reconstruction was read separately.
 
 ## Coordinate registration model
 
-`registration.py` implements three editable mappings: `stack` (ForMAX motor
+`scattering/registration.py` implements three editable mappings: `stack` (ForMAX motor
 stack), `motors` (constant XY motor factors) and `manual` (scan origins and signs).
 The stack formula and working assumptions are recorded at the start of this
 guide. New CT-referenced attachments use `stack`; upper alignment stages project
@@ -1429,7 +1445,7 @@ four main-window tabs while one of five panels is in a separate window.
 
 ### Single-pass transparent-margin refinement
 
-`volume_bounds.refine_preview` scans the initial array, maps retained cell edges
+`volume.bounds.refine_preview` scans the initial array, maps retained cell edges
 to full-resolution coordinates and performs at most one finer read within the
 budget. It also allows subsampled single-level data to reach native spacing
 when the retained region fits. The manual crop and requested level remain

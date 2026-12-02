@@ -7,8 +7,8 @@ import time
 import numpy as np
 import vtk
 
-from .volume_cache import DecodedChunkCache
-from .slab_slice import SlabSlice
+from .cache import DecodedChunkCache
+from .slice import SlabSlice
 
 
 def box_planes(bounds):

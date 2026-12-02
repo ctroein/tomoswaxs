@@ -8,11 +8,11 @@ from pathlib import Path
 
 import numpy as np
 
-from .scattering_data import open_scans,scan_specs
+from .data import open_scans, scan_specs
 from .registration import initial_placement,positions,angles,MOTORS,motor_rows,rotation_warning
-from .orientation import sample_transform
-from .sources import is_http_url
-from .swaxs_tools import SwaxsTools
+from ..orientation import sample_transform
+from ..sources import is_http_url
+from .tools import SwaxsTools
 
 
 class SaxsWorkflow(SwaxsTools):

@@ -131,7 +131,7 @@ def check_environment(python, source, artifacts, port):
     fixture=artifacts/'browser-fixture.ome.zarr'
     run([str(python),'-c',
          'from pathlib import Path; import numpy as np,tifffile; '
-         'from tomoswaxs.volumes import import_tiff; '
+         'from tomoswaxs.volume.source import import_tiff; '
          'p=Path("browser-fixture.tiff"); z,y,x=np.indices((40,40,40)); '
          'tifffile.imwrite(p,np.uint16(((x-20)**2+(y-20)**2+(z-20)**2<225)*50000),photometric="minisblack"); '
          'import_tiff(p,Path("browser-fixture.ome.zarr"),[20,20,20])'],

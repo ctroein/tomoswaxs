@@ -14,8 +14,8 @@ import vtk
 from vtk.util.numpy_support import numpy_to_vtk, vtk_to_numpy
 
 from tomoswaxs.app import Demo
-from tomoswaxs.volumes import VolumeSource
-from tomoswaxs.volume_cache import DecodedChunkCache
+from tomoswaxs.volume.source import VolumeSource
+from tomoswaxs.volume.cache import DecodedChunkCache
 
 
 def partition_boxes(shape, core):

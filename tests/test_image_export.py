@@ -13,9 +13,9 @@ import vtk
 from PIL import Image
 
 import test_slice_controls as fixtures
-from tomoswaxs.image_export import ExportSize,png_resolution,plot_image,raster_pdf
-from tomoswaxs.export_scene import SceneSnapshot,clone_prop
-from tomoswaxs.volume_viewing import array_source
+from tomoswaxs.exporting.images import ExportSize,png_resolution,plot_image,raster_pdf
+from tomoswaxs.exporting.scene import SceneSnapshot,clone_prop
+from tomoswaxs.volume.viewing import array_source
 
 
 def options(**changes):

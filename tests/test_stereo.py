@@ -9,8 +9,8 @@ from vtk.util.numpy_support import vtk_to_numpy
 from trame.app import get_server
 
 from sample_fixture import Demo
-from tomoswaxs.auto_detail import region_vertices
-from tomoswaxs.volume_viewing import array_source
+from tomoswaxs.volume.detail import region_vertices
+from tomoswaxs.volume.viewing import array_source
 from tomoswaxs.camera import stereo_projection
 
 

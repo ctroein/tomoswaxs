@@ -10,7 +10,7 @@ import threading
 import unittest
 import zipfile
 
-from tomoswaxs.model_store import ModelRelease,ModelDownloadError,ensure_model
+from tomoswaxs.beamline.store import ModelRelease,ModelDownloadError,ensure_model
 
 
 def bundle(files=None,extra=None):

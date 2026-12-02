@@ -4,9 +4,9 @@ from pathlib import Path
 from types import SimpleNamespace
 import h5py
 import numpy as np
-from tomoswaxs.registration import initial_placement,positions,angles,motor_rows,stack_rows,rotation_warning
+from tomoswaxs.scattering.registration import initial_placement,positions,angles,motor_rows,stack_rows,rotation_warning
 from tomoswaxs.orientation import sample_transform,sample_rotation
-from tomoswaxs.scattering_data import MeasurementIndex
+from tomoswaxs.scattering.data import MeasurementIndex
 
 class RegistrationChecks(unittest.TestCase):
     def scan(self,root,y=-2.12355,tab_y=-40.70906):

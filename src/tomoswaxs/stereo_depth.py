@@ -8,7 +8,7 @@ import math
 import numpy as np
 from vtk.util.numpy_support import vtk_to_numpy
 
-from .auto_detail import box_planes, region_vertices
+from .volume.detail import box_planes, region_vertices
 
 
 BLOCK = 8

@@ -6,7 +6,7 @@ import threading
 
 import numpy as np
 
-from .volumes import ImportCancelled
+from .source import ImportCancelled
 
 
 OVERVIEW_MIB=16
@@ -96,7 +96,7 @@ class DiagramData:
                 self.cloud,self.level=cloud,volume.level
                 self._projection_key=None
                 self.app.state.depth_diagram_error=''
-                from .depth_diagram import depth_diagram
+                from .diagram import depth_diagram
                 self.app.state.depth_diagram_svg=depth_diagram(self.app)
                 self.app.state.flush()
             except ImportCancelled:pass

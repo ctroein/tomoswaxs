@@ -10,11 +10,11 @@ import numpy as np
 from trame.app import get_server
 
 from sample_fixture import Demo
-from tomoswaxs import plane_data
-from tomoswaxs.volume_viewing import array_source
-from tomoswaxs.volume_cache import DecodedChunkCache
-from tomoswaxs.plane_data import PlaneTiles,read_plane,plane_level,resident_plane
-from tomoswaxs.volumes import ImportCancelled
+from tomoswaxs.volume import plane as plane_data
+from tomoswaxs.volume.viewing import array_source
+from tomoswaxs.volume.cache import DecodedChunkCache
+from tomoswaxs.volume.plane import PlaneTiles,read_plane,plane_level,resident_plane
+from tomoswaxs.volume.source import ImportCancelled
 
 
 class PlaneChecks(unittest.TestCase):
@@ -30,7 +30,7 @@ class PlaneChecks(unittest.TestCase):
         app=self.app();key,plan=app.slice_plan()
         fine=np.full(plan['shape'][::-1],123.,dtype=np.float32)
         coverage=np.zeros(fine.shape,dtype=bool);coverage[:,:fine.shape[1]//2]=True
-        with patch('tomoswaxs.slab_slice.resident_plane',return_value=(plan,np.full_like(fine,np.nan))):
+        with patch('tomoswaxs.volume.slice.resident_plane',return_value=(plan,np.full_like(fine,np.nan))):
             self.assertTrue(app.preview_slab_plane(key,plan,(fine,coverage)))
         np.testing.assert_array_equal(app._slice_values[coverage],fine[coverage])
         self.assertTrue(np.isnan(app._slice_values[~coverage]).all())
@@ -47,12 +47,12 @@ class PlaneChecks(unittest.TestCase):
         np.testing.assert_allclose(first,read_plane(source,plan,cache,cancel,8*1024**2),atol=.0001)
         panned={**plan,'low':plan['low']+[.02,0]}
         # The same plane grid retains exact values under a two-pixel pan.
-        with patch('tomoswaxs.plane_data._sample_plane',side_effect=AssertionError('Unnecessary resampling')):
+        with patch('tomoswaxs.volume.plane._sample_plane',side_effect=AssertionError('Unnecessary resampling')):
             second=read_plane(source,panned,cache,cancel,8*1024**2,tiles=tiles)
         np.testing.assert_array_equal(second[:,:-2],first[:,2:])
         panned={**plan,'low':plan['low']+[1.,0]}
         original=plane_data._sample_plane
-        with patch('tomoswaxs.plane_data._sample_plane',wraps=original) as sample:
+        with patch('tomoswaxs.volume.plane._sample_plane',wraps=original) as sample:
             second=read_plane(source,panned,cache,cancel,8*1024**2,tiles=tiles)
             self.assertEqual(sample.call_count,4,'Only newly exposed tile columns are sampled')
         np.testing.assert_allclose(second,read_plane(source,panned,cache,cancel,8*1024**2),atol=.0001)
@@ -65,7 +65,7 @@ class PlaneChecks(unittest.TestCase):
             app.refresh_slab_slice();await app._slice_task
             before=app._slice_values.copy()
             app._slice_pan[0]+=.04
-            with patch('tomoswaxs.slab_slice.read_plane',side_effect=AssertionError('Unnecessary read')):
+            with patch('tomoswaxs.volume.slice.read_plane',side_effect=AssertionError('Unnecessary read')):
                 app.refresh_slab_slice()
             self.assertFalse(app.state.slice_preview)
             self.assertFalse(app.state.slice_loading)
@@ -151,7 +151,7 @@ class PlaneChecks(unittest.TestCase):
         def delayed(*args,**kwargs):
             started.set();release.wait(5);return original(*args,**kwargs)
         async def run():
-            with patch('tomoswaxs.slab_slice.read_plane',side_effect=delayed):
+            with patch('tomoswaxs.volume.slice.read_plane',side_effect=delayed):
                 self.assertTrue(app.refresh_slab_slice())
                 self.assertTrue(app.state.slice_preview);self.assertEqual(app.state.slice_level,3)
                 camera=app.slice_renderer.GetActiveCamera();framing=(camera.GetFocalPoint(),camera.GetParallelScale())
@@ -189,7 +189,7 @@ class PlaneChecks(unittest.TestCase):
         def record(source,plan,*args,**kwargs):
             levels.append(plan['level']);return original(source,plan,*args,**kwargs)
         async def run():
-            with patch('tomoswaxs.slab_slice.resident_plane',return_value=({},np.full((2,2),np.nan))),patch('tomoswaxs.slab_slice.read_plane',side_effect=record):
+            with patch('tomoswaxs.volume.slice.resident_plane',return_value=({},np.full((2,2),np.nan))),patch('tomoswaxs.volume.slice.read_plane',side_effect=record):
                 app.refresh_slab_slice();await app._slice_task
             self.assertEqual(levels,[3,0]);self.assertFalse(app.state.slice_preview)
         asyncio.run(run())
@@ -200,7 +200,7 @@ class PlaneChecks(unittest.TestCase):
     def test_read_errors_remain_visible_after_render_notifications(self):
         app=self.app()
         async def run():
-            with patch('tomoswaxs.slab_slice.read_plane',side_effect=OSError('Disk unavailable')),self.assertLogs('tomoswaxs.slab_slice',level='ERROR'):
+            with patch('tomoswaxs.volume.slice.read_plane',side_effect=OSError('Disk unavailable')),self.assertLogs('tomoswaxs.volume.slice',level='ERROR'):
                 app.refresh_slab_slice();await app._slice_task
             self.assertIn('Disk unavailable',app.state.slice_error)
             app.update_slab_slice()

@@ -61,7 +61,7 @@ class DecodedChunkCache:
         Use public Dask block access, preserving ngff-zarr's reader and geometry.
         Completed blocks remain reusable even if the requesting view is obsolete.
         """
-        from .volumes import ImportCancelled
+        from .source import ImportCancelled
 
         epoch=self.epoch
         offsets=[np.r_[0,np.cumsum(chunks)] for chunks in data.chunks]

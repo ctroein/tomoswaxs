@@ -6,12 +6,12 @@ import numpy as np
 import vtk
 from vtk.util.numpy_support import numpy_to_vtk
 
-from .auto_detail import region_vertices,enclosing_crop
-from .plane_data import plane_level,read_plane
-from .rendering import create_render_window
-from .volume_cache import DecodedChunkCache
-from .volume_shader import install_volume_ray_correction
-from .image_export import png_resolution
+from ..volume.detail import region_vertices, enclosing_crop
+from ..volume.plane import plane_level, read_plane
+from ..rendering import create_render_window
+from ..volume.cache import DecodedChunkCache
+from ..volume_shader import install_volume_ray_correction
+from .images import png_resolution
 
 
 def copy_camera(camera):

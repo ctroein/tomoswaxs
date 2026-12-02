@@ -11,7 +11,7 @@ from trame.app import get_server
 
 from sample_fixture import Demo
 from tomoswaxs.app import Demo as Application
-from tomoswaxs.volume_viewing import array_source
+from tomoswaxs.volume.viewing import array_source
 from tomoswaxs.rendering import reinitialise_graphics
 
 

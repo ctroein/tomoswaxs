@@ -5,8 +5,8 @@ import threading
 
 import vtk
 
-from .beamline_mesh import CadBeamlineModel
-from .model_store import configured_release,ensure_model
+from .mesh import CadBeamlineModel
+from .store import configured_release, ensure_model
 
 
 class BeamlineDownloads:

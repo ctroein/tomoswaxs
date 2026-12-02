@@ -109,7 +109,7 @@ class ImageExports:
                 scene=None
             else:
                 if not self.state.has_volume and not (panel=='volume' and self.state.beamline_visible):raise ValueError('Open a sample before exporting this view.')
-                from .export_scene import SceneSnapshot
+                from .scene import SceneSnapshot
                 scene=SceneSnapshot(self,panel)
                 snapshot=None
             # Bound retained snapshots, including dialogs abandoned by a client.

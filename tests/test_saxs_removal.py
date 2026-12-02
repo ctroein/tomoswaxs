@@ -61,7 +61,7 @@ class SaxsRemovalChecks(unittest.TestCase):
                 await app.open_project_path(project.path)
                 await app.attach_saxs_path(path);await app._saxs_task
                 previous=deepcopy(app._saxs_config);context=app.state.sample_context
-                with patch.object(app.project,'update_sample',side_effect=OSError('Read-only project')),self.assertLogs('tomoswaxs.saxs_workflow',level='ERROR'):
+                with patch.object(app.project,'update_sample',side_effect=OSError('Read-only project')),self.assertLogs('tomoswaxs.scattering.workflow',level='ERROR'):
                     app.remove_saxs_scan(str(path),context)
                 self.assertEqual(app._saxs_config,previous);self.assertEqual(len(app.saxs_scans),1)
                 self.assertEqual(app.state.sample_context,context)

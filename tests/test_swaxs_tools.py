@@ -10,7 +10,7 @@ import h5py
 import numpy as np
 
 import test_scattering_data as scattering_fixtures
-from tomoswaxs.scattering_data import IntegratedScan,ONE
+from tomoswaxs.scattering.data import IntegratedScan,ONE
 
 fixture=scattering_fixtures.fixture
 

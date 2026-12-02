@@ -10,9 +10,9 @@ from itertools import product
 
 import numpy as np
 
-from tomoswaxs.diagram_data import DiagramData,MAX_POINTS,object_cloud,overview_level
-from tomoswaxs.depth_diagram import depth_diagram,hull
-from tomoswaxs.auto_detail import region_vertices
+from tomoswaxs.volume.diagram_data import DiagramData,MAX_POINTS,object_cloud,overview_level
+from tomoswaxs.volume.diagram import depth_diagram,hull
+from tomoswaxs.volume.detail import region_vertices
 import test_slice_controls as fixtures
 
 
@@ -38,7 +38,7 @@ class DiagramDataChecks(unittest.TestCase):
     def test_coarse_read_is_full_sample_once_and_contrast_reuses_it(self):
         source=Source();app=self.app(source);data=DiagramData(app);self.addCleanup(data.close)
         async def run():
-            with patch('tomoswaxs.depth_diagram.depth_diagram',return_value='ready'):
+            with patch('tomoswaxs.volume.diagram.depth_diagram',return_value='ready'):
                 data.request();await data._task
                 count=len(data.cloud[0]);cloud=data.cloud
                 self.assertEqual(source.calls,[(16,None,4)])
@@ -55,7 +55,7 @@ class DiagramDataChecks(unittest.TestCase):
         old=Source();old.entered=threading.Event();old.release=threading.Event()
         new=Source(100);app=self.app(old);data=DiagramData(app);self.addCleanup(data.close)
         async def run():
-            with patch('tomoswaxs.depth_diagram.depth_diagram',return_value='ready') as draw:
+            with patch('tomoswaxs.volume.diagram.depth_diagram',return_value='ready') as draw:
                 data.request()
                 self.assertTrue(await asyncio.to_thread(old.entered.wait,2))
                 data.close();app.render_source=new;app.state.sample_context='new'
@@ -69,7 +69,7 @@ class DiagramDataChecks(unittest.TestCase):
     def test_overview_failures_are_reported_without_repeated_reads(self):
         source=Source();app=self.app(source);data=DiagramData(app);self.addCleanup(data.close)
         async def run():
-            with patch.object(source,'preview',side_effect=OSError('Disk unavailable')) as read,self.assertLogs('tomoswaxs.diagram_data',level='ERROR'):
+            with patch.object(source,'preview',side_effect=OSError('Disk unavailable')) as read,self.assertLogs('tomoswaxs.volume.diagram_data',level='ERROR'):
                 data.request();await data._task;data.request()
                 self.assertEqual(read.call_count,1)
                 self.assertIn('Disk unavailable',app.state.depth_diagram_error)

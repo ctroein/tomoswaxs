@@ -5,8 +5,8 @@ import unittest
 import dask.array as da
 import numpy as np
 
-from tomoswaxs.volume_cache import DecodedChunkCache
-from tomoswaxs.volumes import ImportCancelled
+from tomoswaxs.volume.cache import DecodedChunkCache
+from tomoswaxs.volume.source import ImportCancelled
 
 
 class Reader:

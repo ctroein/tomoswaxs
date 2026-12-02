@@ -13,20 +13,20 @@ import vtk
 from vtk.util.numpy_support import numpy_to_vtk
 from trame.app import get_server
 from .project_info import NAME
-from .volumes import DEFAULT_PREVIEW_MIB, VolumeSource, import_tiff, tiff_spacing, is_ome_zarr, directory_entries, import_pixel_size, replace_import_pixel_size, spacing_xyz, hdf5_volumes, hdf5_spacing, hdf5_axes
+from .volume.source import DEFAULT_PREVIEW_MIB, VolumeSource, import_tiff, tiff_spacing, is_ome_zarr, directory_entries, import_pixel_size, replace_import_pixel_size, spacing_xyz, hdf5_volumes, hdf5_spacing, hdf5_axes
 from .projects import legacy_axis, VIEW_FIELDS
 from .project_workflow import ProjectWorkflow
 from .ui import ApplicationUI
 from .saved_views import SavedViews
-from .volume_viewing import VolumeViewing,size_text
-from .saxs_workflow import SaxsWorkflow
+from .volume.viewing import VolumeViewing, size_text
+from .scattering.workflow import SaxsWorkflow
 from .camera import CameraControls
-from .beamline import BeamlineContext
-from .beamline_download import BeamlineDownloads
+from .beamline.scene import BeamlineContext
+from .beamline.download import BeamlineDownloads
 from .rendering import create_render_window, device_option, reinitialise_graphics
 from .volume_shader import install_volume_ray_correction
-from .volume_bounds import transparent_crop
-from .image_export import ImageExports
+from .volume.bounds import transparent_crop
+from .exporting.images import ImageExports
 
 
 
@@ -778,7 +778,7 @@ def main():
         volume = VolumeSource(path).preview(args.preview_mib,refine=True) if path else None
     except (OSError, ValueError) as error:
         parser.error(str(error))
-    from .beamline_mesh import default_beamline_model
+    from .beamline.mesh import default_beamline_model
     model=args.beamline_model or default_beamline_model(args.data_dir)
     app = Demo(volume=volume,data_directory=args.data_dir,preview_mib=args.preview_mib,
                restore_project=not (args.project or path),render_device=args.render_device,beamline_model=model)

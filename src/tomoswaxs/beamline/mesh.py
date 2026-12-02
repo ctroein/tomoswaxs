@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import vtk
 
-from .beamline import BeamlineModel
+from .scene import BeamlineModel
 
 
 def default_beamline_model(data_directory=None):

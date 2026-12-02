@@ -12,7 +12,7 @@ import h5py
 import numpy as np
 from trame.app import get_server
 
-from tomoswaxs.scattering_data import IntegratedScan,scan_specs
+from tomoswaxs.scattering.data import IntegratedScan,scan_specs
 from sample_fixture import Demo
 from tomoswaxs.projects import Project
 
@@ -70,7 +70,7 @@ class ScanChecks(unittest.TestCase):
 
 class WorkflowChecks(unittest.TestCase):
     def test_only_untouched_ct_motor_estimate_upgrades_to_stack(self):
-        from tomoswaxs.registration import motor_rows
+        from tomoswaxs.scattering.registration import motor_rows
         with tempfile.TemporaryDirectory() as root:
             root=Path(root);scattering=root/'Scattering data';scattering.mkdir()
             path=fixture(scattering)
@@ -95,7 +95,7 @@ class WorkflowChecks(unittest.TestCase):
             asyncio.run(run())
 
     def test_stack_axis_parameters_persist_and_swaxs_rotation_is_flagged(self):
-        from tomoswaxs.registration import stack_rows
+        from tomoswaxs.scattering.registration import stack_rows
         with tempfile.TemporaryDirectory() as root:
             root=Path(root);path=fixture(root)
             with h5py.File(root/'Metadata/scan-0135.h5','a') as f:
@@ -209,7 +209,7 @@ class WorkflowChecks(unittest.TestCase):
                 await app.activate_sample(first)
                 await app.attach_saxs(scan_specs(root));await app._saxs_task
                 with patch.object(app.saxs_scans[0],'read',side_effect=OSError('disk read failed')):
-                    with self.assertLogs('tomoswaxs.saxs_workflow',level='ERROR'):
+                    with self.assertLogs('tomoswaxs.scattering.workflow',level='ERROR'):
                         app.request_saxs_frame(0,0,0);await app._saxs_task
                 self.assertIn('disk read failed',app.state.saxs_error)
                 self.assertFalse(app.state.saxs_loading)

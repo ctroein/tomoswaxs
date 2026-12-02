@@ -3,14 +3,14 @@ import asyncio
 import logging
 import threading
 
-from .plane_data import PlaneTiles,plane_level,read_plane,resident_plane,coarse_plane_plan
-from .volumes import ImportCancelled
+from .plane import PlaneTiles, plane_level, read_plane, resident_plane, coarse_plane_plan
+from .source import ImportCancelled
 
 import numpy as np
 import vtk
 from vtk.util.numpy_support import numpy_to_vtk
 
-from .rendering import create_render_window
+from ..rendering import create_render_window
 
 
 def slab_frame(planes):
@@ -207,7 +207,7 @@ class SlabSlice:
         self.state.flush()
 
     def slice_plan(self):
-        from .auto_detail import region_vertices
+        from .detail import region_vertices
         centre,right,up,bounds=self.centre_plane_frame()
         normal=np.cross(up,right);mid=np.r_[normal,-normal@centre]
         points=region_vertices(np.array([mid,-mid]),bounds)

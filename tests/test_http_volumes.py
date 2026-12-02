@@ -23,7 +23,7 @@ from trame.app import get_server
 from tomoswaxs.app import Demo
 from tomoswaxs.projects import Project, legacy_axis
 from tomoswaxs.sources import http_url, source_location, source_name
-from tomoswaxs.volumes import VolumeSource, import_tiff, import_pixel_size
+from tomoswaxs.volume.source import VolumeSource, import_tiff, import_pixel_size
 
 
 @contextmanager
@@ -83,7 +83,7 @@ def virtual_hdf5_server():
 
 class HttpVolumeChecks(unittest.TestCase):
     def test_http_permission_errors_are_not_missing_chunks(self):
-        from tomoswaxs.http_sources import HttpV2Store
+        from tomoswaxs.volume.http import HttpV2Store
         with tempfile.TemporaryDirectory() as root,http_directory(root,denied=('/0/0.0.0',)) as base:
             store=HttpV2Store(base)
             with self.assertRaises(KeyError):store['missing']

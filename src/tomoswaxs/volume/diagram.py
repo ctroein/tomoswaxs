@@ -2,7 +2,7 @@
 from itertools import product
 import numpy as np
 
-from .auto_detail import region_vertices
+from .detail import region_vertices
 
 
 def hull(points):

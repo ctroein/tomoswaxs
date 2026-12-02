@@ -5,7 +5,7 @@ import numpy as np
 
 import test_volume_viewing as fixtures
 from tomoswaxs.orientation import sample_rotation
-from tomoswaxs.volume_viewing import array_source
+from tomoswaxs.volume.viewing import array_source
 
 
 class CropAxisChecks(unittest.TestCase):

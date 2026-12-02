@@ -12,7 +12,7 @@ import numpy as np
 import tifffile
 from trame.app import get_server
 
-from tomoswaxs.volumes import (VolumeSource, TiffBlocks, import_tiff, ImportCancelled,
+from tomoswaxs.volume.source import (VolumeSource, TiffBlocks, import_tiff, ImportCancelled,
                                 directory_entries, tiff_spacing, import_pixel_size, replace_import_pixel_size)
 from sample_fixture import Demo
 

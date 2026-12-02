@@ -23,5 +23,5 @@ The `.app-icon` CSS class supplies the theme’s teal accent where appropriate.
 | Export panel image | Quasar Material Icons font | `file_download` |
 | Parent directory | Quasar Material Icons font | `arrow_upward` |
 
-Icon calls are in `ui.py`, `workspace.py` and `saxs_ui.py`.
+Icon calls are in `ui.py`, `workspace.py` and `scattering/ui.py`.
 The tab renderer is in `workspace.py`. Dockview supplies group controls.

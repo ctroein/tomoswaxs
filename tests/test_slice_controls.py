@@ -7,7 +7,7 @@ import numpy as np
 from trame.app import get_server
 
 from sample_fixture import Demo
-from tomoswaxs.depth_diagram import depth_diagram
+from tomoswaxs.volume.diagram import depth_diagram
 from tomoswaxs.projects import validate_view
 
 

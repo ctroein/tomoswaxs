@@ -5,7 +5,7 @@ import numpy as np
 import vtk
 from vtk.util.numpy_support import numpy_to_vtk
 
-from tomoswaxs.auto_detail import box_planes
+from tomoswaxs.volume.detail import box_planes
 from tomoswaxs.stereo_depth import MaterialDepths, opacity_mask, opacity_signature
 
 

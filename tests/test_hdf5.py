@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 import h5py
 import numpy as np
-from tomoswaxs.volumes import Hdf5Blocks,hdf5_volumes,hdf5_spacing,hdf5_axes,import_hdf5,VolumeSource,ImportCancelled
+from tomoswaxs.volume.source import Hdf5Blocks,hdf5_volumes,hdf5_spacing,hdf5_axes,import_hdf5,VolumeSource,ImportCancelled
 
 class Hdf5Checks(unittest.TestCase):
     def test_block_reads_axis_mapping_and_conversion_preserve_values(self):
