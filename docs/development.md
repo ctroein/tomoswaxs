@@ -113,6 +113,32 @@ GUI changes. An application startup check alone does not verify these workflows.
 The application currently has one shared state, so browser tabs on the same
 server affect each other.
 
+### Updating documentation screenshots
+
+Run the capture tool in the shared environment with Playwright and its Chromium
+browser available:
+
+```bash
+python tools/update_screenshots.py
+```
+
+It captures seven scenes at 1280×960 using the local Bamboo CT and measured
+SWAXS scans. Scene settings, layouts and font sizes are in
+`tools/screenshot-scenes.json`. The tool creates its own temporary project and
+server on port 8081, then stops the server. It checks that the visible controls
+fit without scrolling and waits for loading and remote frames to settle.
+The endstation scene uses `3dmodel/formax-reduced/model.json` in the data directory.
+The stereo close-up uses the glasses' Clip foreground mode and shorter plot panels.
+
+Candidates go in `../data/inspection/docs-screenshots/<timestamp>/`, alongside
+the exact presets, capture metadata and server log. Use `--output DIRECTORY`
+for a chosen destination or `--scene slice` to regenerate one scene. Source
+locations can be overridden with `--data-dir`, `--volume` and `--scattering-dir`.
+
+After reviewing candidates, run with `--replace-docs` to capture all seven and
+replace the documentation images. This updates README and documentation links
+to numbered filenames in gallery order and removes their predecessors.
+
 ## Data and scope
 
 Generated data and screenshots go in the sibling `../data/` directory. Keep

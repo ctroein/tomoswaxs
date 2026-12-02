@@ -67,6 +67,7 @@ label {font-size:.86rem;color:var(--text);white-space:nowrap}
 #volume-interaction {background:#0b1018}
 .app-footer {padding:.4rem 1rem;background:var(--surface);font-size:.8rem;color:var(--muted);display:flex;gap:.5rem;flex-wrap:wrap;justify-content:space-between}
 .about-card.q-card,.sample-settings-card.q-card,.settings-dialog {width:40rem;max-width:calc(100vw - 32px);background:var(--panel);color:var(--text)}
+.sample-settings-card.q-card {width:90rem}
 .about-card h2,.sample-settings-card h2,.settings-dialog h2 {font-size:1.7rem;line-height:1.3;margin:0 0 .6rem}
 .about-card h3,.sample-settings-card h3 {font-size:1.07rem;line-height:1.4;margin:1.4rem 0 .4rem}
 .about-card p {font-size:1rem;line-height:1.5;margin:.6rem 0}
@@ -368,12 +369,21 @@ details > summary:focus-visible {outline:2px solid var(--accent);outline-offset:
   .camera-controls {margin-left:auto}
   .opacity-control input[type=range],.camera-controls input[type=range] {flex:none;width:135px}
 }
+@media(max-width:1350px) {
+  .opacity-control input[type=range],.camera-controls input[type=range] {width:6.5rem;min-width:6.5rem}
+  .camera-controls .coordinate-number input[type=number] {width:7em}
+  .colour-mapping input[type=number] {width:8em;min-width:6em}
+  .volume-controls-panel {padding:.6rem}
+  .saxs-fields details {margin:.35rem 0}
+  .saxs-control-row {margin:.25rem 0}
+  .crop-axis-row input[type=number] {padding-top:.25rem;padding-bottom:.25rem}
+}
 
 .sample-setting-row {display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin:.6rem 0}
 .sample-setting-row>label,.sample-setting-row>span {margin:0}
 .sample-settings-card .sample-name-row input {display:inline-block;flex:1;min-width:8rem;width:auto;margin:0}
 .sample-setting-row select {width:auto;margin:0}
-.sample-sources-scroll {max-height:14rem;overflow:auto;border:1px solid var(--border)}
+.sample-sources-scroll {max-height:24rem;overflow:auto;border:1px solid var(--border)}
 .sample-sources-table {width:100%;border-collapse:collapse;font-size:.95em}
 .sample-sources-table th,.sample-sources-table td {padding:.35rem .5rem;text-align:left;vertical-align:top;border-bottom:1px solid var(--border)}
 .sample-sources-table thead th {position:sticky;top:0;background:var(--panel);z-index:1}

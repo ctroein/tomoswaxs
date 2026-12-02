@@ -1,0 +1,238 @@
+{
+  "version": 1,
+  "viewport": [
+    1280,
+    960
+  ],
+  "theme": "light",
+  "text_scale": 90,
+  "plot_scale": 110,
+  "voxel_array_mib": 256,
+  "project_name": "Imaging study",
+  "sample_name": "Sample 1",
+  "data": {
+    "volume": "Bamboo/project/data/220253298026405399b8317b1bbaeea2/ct.ome.zarr",
+    "scattering": "Bamboo/ABS/Scattering data",
+    "scans": [
+      135,
+      136,
+      137
+    ]
+  },
+  "rotation_axis": "z",
+  "contrast": [
+    0,
+    0.0018
+  ],
+  "opacity": 0.55,
+  "placement": {
+    "model": "stack",
+    "motors": [
+      {
+        "name": "tab_x",
+        "reference": -2.970589999999987,
+        "x": 1.0,
+        "y": 0.0
+      },
+      {
+        "name": "tab_y",
+        "reference": -36.71570249999999,
+        "x": 0.0,
+        "y": 1.0
+      },
+      {
+        "name": "swaxs_x",
+        "reference": -0.24870000000009895,
+        "x": 1.0,
+        "y": 0.0
+      },
+      {
+        "name": "swaxs_y",
+        "reference": -5.853249999999889,
+        "x": 0.0,
+        "y": 1.0
+      },
+      {
+        "name": "tomo_xf",
+        "reference": 1.3044949999999993,
+        "x": 1.0,
+        "y": 0.0
+      },
+      {
+        "name": "tomo_zf",
+        "reference": -0.4824200000000012,
+        "x": 1.0,
+        "y": 0.0
+      }
+    ],
+    "reference_source": "Bamboo/ABS/Metadata_CT/Radiographs.h5",
+    "x_origin": -2050.0,
+    "y_origin": -2123.550000000023,
+    "x_offset": 296.4534404811087,
+    "y_offset": 0.0,
+    "x_sign": 1.0,
+    "y_sign": 1.0,
+    "angle_offset": 0.0,
+    "angle_sign": 1.0,
+    "camera_x": 506.35,
+    "camera_y": 133.9,
+    "pivot_x": -491.80390012302513,
+    "pivot_z": -393.42659597801435
+  },
+  "scenes": {
+    "mainscreen": {
+      "layout": "overview",
+      "scan": 135,
+      "row": 24,
+      "x_um": 0,
+      "beam": false,
+      "camera_direction": [
+        -4,
+        -3,
+        6
+      ],
+      "camera_up": [
+        0,
+        1,
+        0
+      ],
+      "zoom": 2.9,
+      "camera_roll": 45,
+      "shift_down": 0.07
+    },
+    "slice": {
+      "layout": "slice",
+      "scan": 135,
+      "row": 24,
+      "x_um": 0,
+      "beam": false,
+      "camera_direction": [
+        0,
+        1,
+        -0.04
+      ],
+      "camera_up": [
+        0,
+        0,
+        -1
+      ],
+      "zoom": 4.5,
+      "thickness_um": 110,
+      "position": 0,
+      "orbit_after_freeze": [
+        15,
+        -28
+      ],
+      "slice_zoom": 0.9,
+      "slice_pan_mm": [
+        0,
+        0
+      ]
+    },
+    "swaxs": {
+      "layout": "scattering",
+      "scan": 135,
+      "row": 22,
+      "x_um": -60,
+      "beam": true,
+      "camera_direction": [
+        -4,
+        -3,
+        6
+      ],
+      "camera_up": [
+        0,
+        1,
+        0
+      ],
+      "zoom": 1.7,
+      "pinned_x_um": [
+        -250,
+        150
+      ],
+      "log_iq": true
+    },
+    "export": {
+      "layout": "overview",
+      "scan": 135,
+      "row": 24,
+      "x_um": 0,
+      "beam": false,
+      "camera_direction": [
+        -4,
+        -3,
+        6
+      ],
+      "camera_up": [
+        0,
+        1,
+        0
+      ],
+      "zoom": 2.2,
+      "dialog": "export"
+    },
+    "sample-settings": {
+      "layout": "overview",
+      "scan": 135,
+      "row": 24,
+      "x_um": 0,
+      "beam": false,
+      "camera_direction": [
+        -4,
+        -3,
+        6
+      ],
+      "camera_up": [
+        0,
+        1,
+        0
+      ],
+      "zoom": 2.2,
+      "dialog": "sample-settings"
+    },
+    "endstation": {
+      "layout": "equipment",
+      "scan": 135,
+      "row": 24,
+      "x_um": 0,
+      "beam": true,
+      "camera_direction": [
+        -4,
+        -3,
+        6
+      ],
+      "camera_up": [
+        0,
+        1,
+        0
+      ],
+      "zoom": 2.2,
+      "equipment": "station",
+      "equipment_zoom": 1.45,
+      "shift_down": -0.1
+    },
+    "stereo": {
+      "layout": "closeup",
+      "scan": 135,
+      "row": 24,
+      "x_um": 0,
+      "beam": false,
+      "camera_direction": [
+        -3,
+        -5,
+        6
+      ],
+      "camera_up": [
+        0,
+        1,
+        0
+      ],
+      "zoom": 4.2,
+      "stereo": true,
+      "stereo_foreground": "clip",
+      "stereo_strength": 4.0,
+      "camera_roll": 90,
+      "shift_right": 0.05
+    }
+  }
+}
