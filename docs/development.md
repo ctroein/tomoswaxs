@@ -124,7 +124,7 @@ python tools/update_screenshots.py
 
 It captures seven scenes at 1280×960 using the local Bamboo CT and measured
 SWAXS scans. Scene settings, layouts and font sizes are in
-`tools/screenshot-scenes.json`. The tool creates its own temporary project and
+`tools/screenshot-scenes.json`. The tool creates a scratch project under its output directory and its own
 server on port 8081, then stops the server. It checks that the visible controls
 fit without scrolling and waits for loading and remote frames to settle.
 The endstation scene uses `3dmodel/formax-reduced/model.json` in the data directory.
@@ -141,16 +141,18 @@ to numbered filenames in gallery order and removes their predecessors.
 
 ## Data and scope
 
-Generated data and screenshots go in the sibling `../data/` directory. Keep
-scientific assumptions explicit: the default CT specimen is
-fabricated; TIFF scales come from supported metadata or explicit user input. Internal
-spatial coordinates are mm and controls display µm. SAXS panels remain empty until measured scans are attached and use their stored I(q). Beam radii affect only the
-visual geometry.
+Generated data and screenshots go in the sibling `../data/` directory. Startup
+is empty or restores a project. TIFF/HDF5 pixel sizes come from supported
+metadata or explicit user input. Internal spatial coordinates are mm and controls
+display µm. SWAXS panels use the supplied stored I(q) and cake, and stay empty
+until measured scans are attached. Beam radii affect only the visual geometry.
 
-OME-Zarr input and TIFF import preserve source scalars and physical metadata.
-Validated motor-coordinate registration, measured scattering processing,
-rebinning, and remote multi-user deployment have not been implemented. Do not
-present these as supported features.
+OME-Zarr input and TIFF/HDF5 import preserve source scalars and physical metadata.
+An editable motor-stack registration estimate is implemented; its physical signs,
+origin and trajectory parameters still require beamline validation. Reconstruction,
+scientific reduction, spatial/path rebinning and multi-user deployment remain
+outside the current implementation. Curve comparison and q-band intensity maps
+operate on the supplied integrated curves.
 
 ## Project persistence and sample lifecycle
 
@@ -162,9 +164,9 @@ actions keep stable labels and remain visible when unavailable, with disabled
 states. Directory activation navigates even when a project manifest is present;
 the chooser's Open button can also open a selected project directory. Chooser
 failures must be visible within the chooser, including unexpected exceptions;
-unexpected exceptions are logged with tracebacks. New projects derive their
-display name from the chosen directory; existing projects can be renamed in
-Project settings. Folder icon buttons beside path fields use the Material
+unexpected exceptions are logged with tracebacks. New project names default to
+the chosen directory name and can be edited before creation. Project settings
+saves later name edits when closed. Folder icon buttons beside path fields use the Material
 `folder_open` icon.
 Existing datasets are referenced; internal paths are relative and external paths
 absolute. The project directory contains `project.json` and, as needed,
@@ -223,6 +225,8 @@ sample settings and switching, close/reopen and modal dismissal.
 
 ## Git and releases
 
+See [Publishing TomoSWAXS](publishing.md) for the application/model release workflow.
+
 Leave changes uncommitted for Carl to review unless a commit is requested.
 The About dialog identifies the software with a Version link showing
 `git describe --always --tags --exclude='models-*' --dirty` in a checkout,
@@ -232,23 +236,14 @@ of application releases.
 From a clean checkout, with the development dependencies and `uv` available, run:
 
 ```bash
-./version_bump.sh 0.1.0
-```
-
-That explicit version makes the first stable release from `0.1.0.dev0`.
-Subsequent releases can use an explicit version or one of:
-
-```bash
 ./version_bump.sh patch
-./version_bump.sh minor
-./version_bump.sh major
 ```
 
-`version_bump.sh` runs `tools/version_bump.py`. Bumps use the current package
-version's three release components: for example, `patch` from `0.1.0.dev0`
-chooses `0.1.1`, while the explicit `0.1.0` command finalises that development
-version. Explicit versions may include the `v` prefix and must be newer than
-the package version. The script requires a branch, a clean working tree,
+`minor`, `major` or an explicit `X.Y.Z` selects a different release increment.
+`version_bump.sh` runs `tools/version_bump.py` with the active Python interpreter.
+For example, `patch` from `0.2.0` chooses `0.2.1`, while `minor` chooses `0.3.0`.
+Explicit versions may include the `v` prefix and must be newer than the package
+version. The script requires a branch, a clean working tree,
 matching package/lock versions and an `origin` remote; it rejects duplicate
 local or remote release tags.
 
@@ -273,7 +268,9 @@ appearance and relative text sizing. Plotly styles are applied locally after
 server updates, preserving data and user zoom. The shared VTK viewport stays
 dark. Do not put browser appearance preferences in shared Python state.
 `workspace_ready`, dialog visibility and appearance values are explicitly
-client-only Trame state. Dock layout JSON stays in browser-local preferences. The preference record excludes scientific state.
+client-only Trame state. Dock layout JSON stays in browser-local preferences. The record also keeps viewing preferences such as Show beam, glasses settings,
+crop units, Log I and X locking. Dataset references, measurement selections and
+registration belong to project/sample state.
 
 The browser preference `voxelArrayMib` restores `volume_preview_mib` and is
 updated from both Crop and resolution and Settings. The server startup value supplies the
@@ -293,9 +290,10 @@ intersects it with the manual crop, and reads the enclosing axis-aligned box.
 Its temporary data window never overwrites `crop_bounds` or `_render_spec`, nor
 changes the camera focal point. VTK clipping planes are transformed from image
 coordinates to world coordinates so Freeze remains attached to the sample.
-The Depth slider scales thickness logarithmically relative to view height; its
-last position covers the manual crop's full depth. Perspective and orthographic
-cameras share the same planning path, including voxel spacing and sample pose.
+Slice thickness is a physical distance in µm and stays fixed when zooming. Its
+slider maps logarithmically from the finest voxel spacing to the full source
+diagonal; the separate Full endpoint covers the complete manual crop depth.
+Perspective and orthographic cameras share the same planning path, including voxel spacing and sample pose.
 Slice position maps linearly between the minimum and maximum projected depths
 of the manual crop corners. The slab centre at 0% is their midpoint. Thickness
 is independent of that position. Persist `position_reference: "crop"` alongside
@@ -308,13 +306,13 @@ planes saved in older/current frozen records supply the Slice panel's fixed
 orientation basis; they must not become permanent cuts in the displayed sample
 or restrict later data coverage to the old view.
 At Full depth, `slab_clip_planes()` bounds volume clipping and automatic loading
-by the crop's complete projected depth. The section pose still follows Depth
+by the crop's complete projected depth. The section pose still follows Slice
 position. Browser-local `slice_visible` tracks actual Dockview/child-window
 visibility; position controls disable at Full when the section is hidden.
 Slab clipping is independent of automatic loading: `refresh_slab()` updates the
 planes at fixed levels too, while `detail_refresh()` only plans region reads when
-Auto detail is enabled. Changing depth in fixed-level mode retains the resident
-array. Leaving Auto detail stops its scheduler and restores whole-crop loading
+Automatic is selected. Changing depth in fixed-level mode retains the resident
+array. Leaving Automatic stops its scheduler and restores whole-crop loading
 without resetting depth, position or Freeze. The optional `volume.auto_detail`
 record also stores non-default slab settings when `enabled` is false, preserving
 existing project-file compatibility.
@@ -441,7 +439,7 @@ queue with position and Freeze; stale acknowledgements preserve newer edits.
 Source/sample changes discard caches and pending requests. A camera
 bookmark changes the camera without discarding the active auto-detail mode.
 
-This first version loads an enclosing rectangular array rather than rendering
+The current renderer loads an enclosing rectangular array rather than rendering
 individual OME-Zarr chunks. Oblique views therefore retain some off-screen data.
 Geometry, async refinement, empty regions, restoration and orbit invariants are
 covered in `tests/test_auto_detail.py`.
@@ -499,7 +497,7 @@ sample focus, so zoom approaches the sample. Default camera uses the sample scop
 Orbiting rotates camera position, focal point and view-up together about the
 state-derived pivot. A live slab changes orientation during a turn without
 changing that pivot or adding a compensating camera translation. Separate small angle
-edits composes like one large edit, and full turns return to the starting pose
+edits compose like one large edit, and full turns return to the starting pose
 for cropped, thin and frozen selections. Camera angle deltas use the exact
 geometric heading, never rounded UI state. Zoom, projection and camera distance
 remain unchanged by rotation. Panning remains an explicit framing change.
@@ -532,7 +530,7 @@ use a small fraction of its physical size instead of an invented voxel size.
 The existing `zoom_out_limit` still bounds maximum span.
 
 `assets/stereo.js` owns client-only `draft_stereo_*` controls. Submit enabled,
-strength and eye swap as one `stereo` item through `nimUpdates`; the
+strength, eye swap and foreground mode as one `stereo` item through `nimUpdates`; the
 `nim_stereo` RPC validates and applies that tuple with one rendering update.
 Ordinary Trame state flushes wait while RPCs are busy and can starve during
 continuous camera playback. Keep glasses controls off that path. Server
@@ -654,7 +652,9 @@ z = max(0, C (1 − limit/(p B))) for parallel. Here f is pixel focal length,
 p is pixels per world unit, C is convergence and limit is 2% of viewer width.
 Only the render-only stereo camera receives the increased near clipping depth;
 its far plane extends only if needed to keep a valid clipping interval. The
-navigation camera, crop, pivot, loading region and Slice geometry stay unchanged.
+navigation camera, crop, pivot and Slice geometry stay unchanged. Automatic
+loading continues to cover both eyes; the independent stereo cut is applied at
+render time.
 Both eyes use the same camera-parallel cut, applied to all 3D props through
 ordinary renderer clipping. Disabling glasses or selecting Reduce separation
 restores ordinary clipping on the next render. Clip mode leaves background
@@ -825,7 +825,7 @@ HEAD requests, receive 405, and can silently substitute fill values. The mapping
 turns only missing objects (404) into KeyError; other HTTP failures propagate.
 ngff-zarr handles codecs, ragged edge chunks and lazy array assembly. Zarr v3
 uses the native remote backend, including byte-range reads for sharded data.
-The existing decoded-chunk cache, bounded preview and Auto detail scheduler apply
+The existing decoded-chunk cache, bounded preview and Automatic scheduler apply
 to both local and remote sources.
 
 `tests/test_http_volumes.py` checks real HTTP reads, crops, physical metadata,
@@ -851,8 +851,9 @@ Compressed multipage TIFFs are read page by page. Compressed layouts that
 cannot be handled this way fail before conversion. Dask conversion and reads
 use a single-threaded scheduler to bound concurrent buffers. Existing OME-Zarr
 chunks over 256 MiB are rejected with a rechunking message. Preview arrays are
-limited by the requested budget and a maximum axis length of 512; if necessary,
-a strided view is computed from the coarsest available level.
+limited by the requested byte budget. If no stored level fits, power-of-two stride
+sampling of the coarsest level supplies a bounded array. There is no separate
+axis-length cap.
 
 Imports are staged in hidden `.NAME.importing-UUID` directories and renamed on
 success. Staged directories are rejected by the viewer. Cooperative cancellation
@@ -870,8 +871,9 @@ To exercise import/reopen in the browser check, add `--volume /path/to/test.tif
 --import-output /path/to/new-visible-name.ome.zarr`. That optional fixture check
 uses an TIFF without pixel-size metadata with explicitly entered 10 µm test spacing and tests
 positions beyond the seed's ±1600 µm range. Use `--dataset IMAGE.ome.zarr` to
-check reopening an existing dataset. The default dependency trial still uses
-the generated specimen and needs no external dataset.
+check reopening an existing dataset. The default dependency trial creates a
+small TIFF/OME-Zarr fixture in its artifacts directory and opens it explicitly;
+it needs no external dataset and uses no application specimen generator.
 
 The verified full-TIFF benchmark processed 5,942,796,678 bytes in about
 74 seconds with a sampled peak process RSS of 165 MiB, including an 11 MiB
@@ -881,15 +883,16 @@ on data, chunk layout, codecs, filesystem and graphics environment.
 
 ## Numeric controls and axis labels
 
-Put X, Y and Z inside their numeric fields as prefixes. Use a shared descriptive
-label, such as Beam position or Pixel size, with units in that label or as field
-suffixes. Apply this convention to import dialogs, sample settings and viewing
-controls. User-entered pixel sizes are described as pixel sizes. Preserve XYZ
+For grouped axis components, put X, Y and Z inside their numeric fields as
+prefixes. Use a shared descriptive label, such as Pixel size, with units in that
+label or as field suffixes. A single-axis control can put the axis in its label,
+as Crop and SWAXS X position do. Apply this convention to import dialogs, sample
+settings and viewing controls. User-entered pixel sizes are described as pixel sizes. Preserve XYZ
 ratio scales the current components proportionally, including anisotropic data.
 Sample pixel-size edits are validated and saved when Sample settings closes;
 invalid values keep the dialog open with an explanation.
 
-## SAXS plot updates
+## SWAXS plot updates
 
 The Python Plotly figures and layouts are created once. Subsequent poses replace
 the trace arrays in the existing figures. Keep q, phi, I(q) and the log cake as
@@ -899,7 +902,7 @@ Python lists reintroduces expensive per-element validation, copying and JSON
 processing. Regression checks decode the transmitted buffers and compare their
 values and shapes with the scattering output.
 
-## Measured SAXS adapter and selection
+## Measured SWAXS adapter and selection
 
 `scattering_data.py` reads integrated ForMAX HDF5 files and accompanying motor
 metadata with h5py, always read-only. `MeasurementIndex` keeps per-frame recorded
@@ -1059,8 +1062,9 @@ uses `tune`; panel pop-out/return uses `open_in_new`, rotated for return.
 ## UI and dock workspace structure
 
 `app.py` coordinates scientific state, VTK rendering and plot data. `ui.py` builds
-application controls and dialogs. `workspace.py` owns the three named Trame
-panel templates and the Dockview widget. Build these named templates outside the
+application controls and dialogs. `workspace.py` builds the volume, Slice, SWAXS 1D, cake,
+q-band map and Crop and resolution templates, plus the shared tab header and
+Dockview widget. `saxs_ui.py` builds the SWAXS measurements template. Build these named templates outside the
 main layout context so Dockview can host them without duplicate root content.
 
 `assets/workspace.js` manages docking, panel recovery and default arrangements
@@ -1074,7 +1078,7 @@ Legacy pixel layouts migrate through the same conversion. Old splitter percentag
 as initial proportions. The workspace and preferences scripts signal readiness
 explicitly because Trame may load them in either order. Layout remains local to
 the browser, separate from project and sample state. Show beam and the stereo
-enabled/strength/swap choices, crop units, Log I and the SWAXS X-position lock
+enabled/strength/swap/foreground choices, crop units, Log I and the SWAXS X-position lock
 also persist in browser preferences and are applied
 to the shared renderer when the page loads. Invalid strength edits retain the
 last valid saved value.
@@ -1162,8 +1166,10 @@ crop-dimensions summary follows displayed XYZ order. `test_crop_axes.py` and
 `crop.cjs` cover permutations, signs, physical edges and inverse edits.
 
 Explicit levels are loaded without additional subsampling and must fit the
-voxel-array size limit. Auto chooses the finest fitting level, falling back to
-power-of-two stride sampling of the coarsest level when necessary. Array size,
+voxel-array size limit. Automatic uses the view-dependent scheduler described
+under Coordinate interactions, with byte-bounded stride sampling when no stored
+level fits. The lower-level `VolumeSource.preview(level='auto')` chooses the
+finest fitting level for a supplied crop. Array size,
 not a hidden axis-length cap, controls this selection. The limit excludes total
 process and GPU allocation overhead.
 
@@ -1234,36 +1240,32 @@ actual Bamboo reconstruction was read separately.
 
 ## Coordinate registration model
 
-`registration.py` holds pure coordinate calculations. `initial_placement` can read
-the scan bundle’s Metadata_CT/Radiographs.h5 start-position snapshot. The known
-Bamboo reference values identify Mira’s camera shift estimate (506.35, 133.9) µm
-and image-Z slice-stack rotation-axis hint. These are documented initial
-assumptions, not a validated stage calibration. All six motor contributions have
-editable X/Y factors; tomo_zf defaults to zero. The model uses fixed transverse
-vectors and cannot yet represent angle-dependent stage kinematics.
+`registration.py` implements three editable mappings: `stack` (ForMAX motor
+stack), `motors` (constant XY motor factors) and `manual` (scan origins and signs).
+The stack formula and working assumptions are recorded at the start of this
+guide. New CT-referenced attachments use `stack`; upper alignment stages project
+with motor angle, and optional trajectory coefficients adjust beam X while the
+CT remains centred on viewer Y.
 
-`placement.model` is `motors` or `manual`. Motor registration stores `motors`
-(name, reference in mm, x/y factors), camera_x/y in µm, reference_source, CT offsets
-and angle offset. Existing origin/sign fields preserve the manual model. Source
-coordinates stay unchanged. Viewer axes, labels, Y coverage and nearest-frame
-selection use the same mapping. Rotation differences are circular; plot selection
-does not snap a newer continuous pose. Beam-position limits include registered
-scan extents, including measured paths outside the CT volume.
+`initial_placement()` looks for `Metadata_CT/Radiographs.h5` beside the scan
+bundle. The identified Bamboo reference supplies Mira's provisional camera shift
+(506.35, 133.9) µm and an image-Z rotation-axis hint. These are sample-specific
+starting assumptions. The generic trajectory coefficients default to zero.
+Source motor coordinates remain unchanged. Registered controls, beam placement
+and nearest-frame selection share the same mapping; angular distances are circular.
 
-SAXS controls always drive pose; the former opt-in linkage checkbox is removed.
-Old autogenerated centred mappings migrate to the bundle estimate, while custom
-manual mappings survive. Existing modern parameters remain stable when scans are
-replaced; saved references do not require reopening the CT metadata file. A
-Bamboo image-Z axis hint is applied only on first initialization/migration, not
-over an established configuration. Actual registration remains per-sample.
+Existing placements are retained across scan additions and saved in the project.
+The axis hint is applied on initialization/migration, not over an established
+sample assignment. The empirical sinusoid fit is documented in
+[data/bamboo-abs.md](data/bamboo-abs.md#provisional-sinusoid-derived-registration-test).
+It is not an independently measured reconstruction-axis location.
 
-The fake SAXS generator and fallback have been removed. Empty samples clear both
-figures and display “No SAXS data loaded”; legacy synthetic scattering records
-are treated as unloaded. The CT specimen generator has also been removed.
+Empty or legacy synthetic scattering records leave the measured plots unloaded.
+The generators for synthetic CT and scattering have been removed.
 
-## Compact SAXS navigation and physical crop units
+## Compact SWAXS navigation and physical crop units
 
-The default right column contains Crop and resolution above SAXS measurements.
+The default right column contains Crop and resolution above SWAXS measurements.
 Layout migration version 2 placed SAXS below the former separate Resolution
 panel; version 3 merges Crop and Resolution. Later user arrangements are retained. SAXS controls contain no
 loading action or coverage grid. The text inputs have spinbutton roles with
@@ -1275,13 +1277,14 @@ Client-local `crop_units` changes only numeric presentation. `crop_origin_um`
 locates the cell edge half a voxel before source.origin (the first voxel centre);
 physical fields use edge + index × spacing and commit to the nearest boundary.
 The range sliders and copy-as-Python-slice operation retain voxel indices. The
-physical coordinate system is the image frame before sample orientation.
+displayed physical coordinates follow the signed sample-axis assignment at zero
+rotation; canonical indices remain in the stored image frame.
 
 Validation note, 2026-11-19: the real-Bamboo project-copy browser check passed
 right-column ordering, compact/list-valued SAXS controls, rejection of off-grid
 values, and crop µm/voxel edits. The broader browser check passed rendering,
 coordinate/playback controls, beam interaction, crop/level changes and layout
-reload (comparing proportions when container height changes). It still fails
+reload (comparing proportions when container height changes). At that time it failed
 when closing a popped-out cake window: five main-window tabs remain rather
 than six, with repeated ResizeObserver notifications. This failure is retained
 in the browser check, not filtered out. Explicit pop-out return worked in the
@@ -1418,7 +1421,9 @@ and explicit pop-out return. Closing a popped-out cake window still leaves
 four main-window tabs instead of five, reproducing the previously documented
 pop-out lifecycle issue with the current combined Crop and resolution panel.
 The assertion remains in place. Other browser steps after that assertion were
-not reached. The test runner now launches Python tests from the source directory
+not reached. This is a historical result, superseded by later pop-out checks
+recorded under UI and dock workspace structure and Panel image export. The test
+runner launches Python tests from the source directory
 so tests can import repository tools; its detached-panel count is corrected to
 four main-window tabs while one of five panels is in a separate window.
 
@@ -1429,10 +1434,12 @@ to full-resolution coordinates and performs at most one finer read within the
 budget. It also allows subsampled single-level data to reach native spacing
 when the retained region fits. The manual crop and requested level remain
 unchanged. `refinement_crop` tracks the actual finer read; `refinement_spacing`
-retains the initial coarse spacing for conservative Auto detail coverage checks.
-The UI reports the rendered array only. Rendering and sample-management panels
-show loading progress without a manual cancel-loading button; stale requests
-and sample changes still cancel work internally.
+retains the initial coarse spacing for conservative Automatic coverage checks.
+The UI reports the rendered array only. The Crop and resolution panel has no
+manual rendering-load cancel action.
+The Open sample dialog still exposes Cancel during loading/import; its handler
+sets the cooperative cancellation event. Stale requests and sample changes also
+cancel work internally.
 
 Tests cover the one-pass limit, translated anisotropic levels, stride recovery,
 cancellation, colour-mapping restoration and the actual VTK array summary.

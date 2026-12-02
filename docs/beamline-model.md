@@ -11,10 +11,11 @@ only after the full model loads successfully. Progress, Cancel and Retry share a
 small dialog. Cancellation and failed acquisition preserve the previous scene.
 Restored equipment views also request missing assets, preserving the saved camera.
 
-The catalogue is `src/tomoswaxs/beamline_release.json`. Its `formax` entry is
-currently `null` pending the first published bundle; the existing schematic
-fallback remains available. Current checkout assets and `--beamline-model` take
-precedence over downloads. No download runs at ordinary Sample startup.
+The catalogue is `src/tomoswaxs/beamline_release.json`. Its `formax` entry selects
+version `v1` from the `models-v1` GitHub Release: `formax-v1.zip`, 18,006,593 bytes.
+The catalogue pins its checksum and those of `model.json`, `station.vtp` and
+`sample-area.vtp`. Checkout assets and `--beamline-model` take precedence over
+downloads. No download runs at ordinary Sample startup.
 
 A catalogue entry pins the model version, download URL, archive byte size and
 SHA-256, plus the byte size and SHA-256 of every installed file. Cache reuse
@@ -24,7 +25,8 @@ ZIP filenames must be flat and match the catalogue; both referenced VTP meshes
 must be included. Complete verified files are moved atomically, with `model.json`
 last. The archive and partial extraction directories are temporary.
 
-When the geometry is ready, prepare a release outside the repository, for example:
+Prepare subsequent releases outside the repository, using a new version/tag.
+The first bundle was prepared with the following naming convention:
 
 ```bash
 python tools/prepare_beamline_release.py ../data/3dmodel/formax-reduced/model.json ../data/model-release-v1 --version v1 --tag models-v1 --include /path/to/model-credits-and-licence.txt
@@ -56,8 +58,9 @@ The input is `New+assembly+_EL.stl`: 6,745,820 triangles, approximately 322 MiB.
 Its Magics STL attributes contain 17 colours, usable without the OBJ's missing
 MTL file. `tools/prepare_beamline_model.py` welds coincident points and applies
 volume-preserving quadric decimation independently within each colour, protecting
-colour boundaries. Feature-angle normals are regenerated afterwards. The current
-asset has 701,717 triangles and occupies 14.1 MiB as compressed binary VTP.
+colour boundaries. Feature-angle normals are regenerated afterwards. The initial
+reduced asset had 701,717 triangles and occupied 14.1 MiB as compressed binary
+VTP; the cleaned station asset described below has 703,061 triangles.
 The viewer reads the prepared asset, rather than simplifying it during startup.
 
 Rebuild from the checkout in the existing environment:
@@ -156,7 +159,8 @@ viewing angles. Focused preparation and placement tests passed, including a
 regression for pipe triangles previously removed by the stage exclusion.
 Editor checks cover coordinate export, triangle containment, self-contained HTML
 generation and retention of selected surfaces during preview simplification.
-The regenerated editor has not been exercised in a live browser in this session.
+The regenerated editor had not been exercised in a live browser at that
+2026-11-28 verification.
 
 The blue beam extends across the selected equipment bounds and returns to its
 sample-scale length in Sample mode. It retains its X/Y position and physical
@@ -216,7 +220,7 @@ equipment bounds and independence from scientific sample pose.
 ## Original illustrative model
 
 Optional surroundings in the existing µCT viewer, implemented 2026-11-26.
-The primitive fallback supplies the same three Beamline levels and label control.
+The primitive fallback supplies the same three Scene levels and label control.
 Its coloured motor stack uses the same compact dimensions as the CAD context.
 It works before opening a sample; Saved views → Default camera fits the CT sample itself.
 
@@ -233,10 +237,11 @@ provides additional overall mechanical layout. See also the
 Mira's `data/Motor_stack_combined_formax.jpg` and explanation supply the combined
 stack: swaxs_y, swaxs_x, tomo_ry, tomo_xf, tomo_zf, sample, bottom to top. The
 public paper illustrates several interchangeable stacks; Mira's arrangement
-takes precedence here. Published images and the private sketch are not bundled
-as application assets; all geometry is constructed from primitives.
+takes precedence here. Published images and the private sketch are not bundled as application assets.
+The original illustrative model used primitives; the current equipment combines
+the supplied reduced CAD with our primitive motor stack.
 
-## Dimensions and assumptions
+## Original primitive-model dimensions and assumptions
 
 Units are millimetres: Y vertical, beam along +Z, nominal sample/rotation-axis
 intersection at the origin. Apparatus is fixed in this frame. Dimensions and
@@ -257,7 +262,7 @@ table height are independent of the active sample's size and crop.
 
 Apparatus shows a fixed SWAXS arrangement with the microscope parked aside.
 The nose cone and tube have their upper halves removed to expose the interior.
-The tube ends at an open cut, labelled as continuing. The extended blue beam uses the same geometry as the sample view, with a thin
+The original tube ends at an open cut; it has no component label. The extended blue beam uses the same geometry as the sample view, with a thin
 screen-width core for visibility at equipment scales.
 The no-sample marker is enlarged for visibility and disappears when a CT volume
 is present. The apparatus stays separate from the sample pose; beam position remains in the
@@ -266,9 +271,9 @@ motor position is applied to this first model.
 
 ## Implementation
 
-`beamline.py` owns independent named component actors, providing a place to
-replace primitives with meshes later. Mechanical poses can be connected to
-measurements in a later version. Station labels give way to motor labels below
+`beamline.py` owns the primitive components and shared scene/camera behaviour.
+`beamline_mesh.py` loads the station/sample-area meshes and combines them with
+the primitive motor stack. Mechanical poses are not driven by scan metadata. Station labels give way to motor labels below
 a 650 mm view span.
 
 The camera presets share the µCT viewer. Context visibility expands zoom limits
@@ -302,10 +307,10 @@ JavaScript reported no errors. A startup POST to `/paraview/` returned HTTP 405;
 the connection and tested interactions still worked. Diagnostics are retained
 with the screenshots and JSON under `data/inspection/beamline-2026-11-26/`.
 
-The check exposed holder occlusion when enabling equipment from the normal
-below-sample camera. The first-enable elevation adjustment above fixes that
-case. A regression test verifies preserved azimuth/zoom and exact restoration
-of intentionally saved below-holder cameras.
+That historical check exposed holder occlusion when equipment was enabled from
+a below-sample camera. Current Scene selections fit the chosen machinery with
+an above-sample preset; Default camera also approaches from above with equipment
+visible. Restored saved cameras retain their recorded viewpoint.
 
 ## Adaptive clipping verification, 2026-11-26
 

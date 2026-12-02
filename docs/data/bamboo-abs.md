@@ -97,7 +97,7 @@ model, not a validated transform. Vertical translations and their signs need
 the same explicit beam-relative-to-sample convention.
 
 Before the stack-model update, the implementation used constant user-supplied XY coefficients
-for every motor, defaults tomo_xf to fixed laboratory X and tomo_zf to zero.
+for every motor, with tomo_xf along fixed laboratory X and tomo_zf zero.
 That could not represent the clarified stack geometry. However, scan 135 differs
 from CT by only −0.04 µm in tomo_xf and −16.18 µm in tomo_zf. Correcting the
 angle dependence of these deltas cannot alone resolve the approximately
@@ -429,8 +429,7 @@ Example commands, from `Bamboo/ABS`:
 h5ls -r 'Scattering data/scan-0135_eiger_integrated.h5'
 h5dump -pH 'Scattering data/scan-0135_eiger_integrated.h5'
 h5dump -d /entry/title 'Scattering data/Metadata/scan-0135.h5'
-h5dump -d /entry/default/data1d/orig/I -s 10735,0 -c 1,2000 \
-  'Scattering data/scan-0135_eiger_integrated.h5'
+h5dump -d /entry/default/data1d/orig/I -s 10735,0 -c 1,2000 'Scattering data/scan-0135_eiger_integrated.h5'
 ```
 
 For `h5dump` subsets, put `-s`/`-c` immediately after the corresponding `-d`,
@@ -542,16 +541,18 @@ Reproducible scripts and results are in
 `estimate_axis.py`, `check_axis_transfer.py`, `plot_axis_comparison.py`,
 `135-axis-estimate.json`, `axis-transfer.json`,
 `135-candidate-placement.json` and `axis-alignment-comparison.png`.
-The candidate is saved for review; this investigation does not overwrite an
-existing project's registration.
+The inspection scripts save the candidate separately. Carl subsequently asked
+for those parameters to be applied to the test project; the application does not
+automatically apply that dataset-specific fit to other projects or samples.
 
 ### Earlier single-row extent comparison
 
-Implementation update: the ForMAX stack hypothesis now has angle-dependent
-upper-stage projections and an editable CT rotation-axis location. The earlier
-constant-factor model remains available for custom registrations. Axis position
-defaults to zero pending a justified reconstruction reference; no fitted SAXS
-centroid offset is applied automatically. Per Carl's working assumptions,
+Implementation update: the ForMAX stack hypothesis has angle-dependent upper-stage
+projections and editable angular beam-trajectory coefficients. The CT remains
+centred in the viewer; these parameters do not move its rotation axis. The earlier
+constant-factor model remains available for custom registrations. Trajectory
+coefficients default to zero; fitted SAXS centroid corrections are not applied
+automatically. Per Carl's working assumptions,
 swaxs_y and tomo_ry share the vertical direction, tomo_xf is a centring stage,
 and swaxs_ry has no further effect at 180°. A different swaxs_ry snapshot is
 flagged for beamline clarification. The table/Y snapshots are retained as data,
@@ -570,7 +571,8 @@ reconstruction cropping could explain this, but neither is established by the
 available metadata. No coordinate rescaling or filtering of outlying scan
 positions is justified just to force agreement with these bounds.
 
-With the current starting estimate, scan 135 maps to X −1473.075…626.925 µm,
+With the starting estimate before the sinusoid-derived correction, scan 135
+mapped to X −1473.075…626.925 µm,
 Y −129.7575 µm. The offset of that range remains unvalidated. This is a physical
 registration uncertainty, not a unit conversion between raw mm and displayed
 µm: a raw swaxs_x step of 0.005 is consistent with Mira's stated 5 µm.

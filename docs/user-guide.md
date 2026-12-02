@@ -37,7 +37,7 @@ For new work, create a project through **Project → New project**, choosing a
 folder and entering a project name. The name is independent of the folder name.
 Then use **Sample → Open sample…** to add your CT image. Supported inputs
 are OME-Zarr images, HDF5 volumes and [3D TIFF files](#open-and-import-ct-volumes). Scattering
-measurements are attached [separately](#browse-measured-saxs).
+measurements are attached [separately](#browse-measured-swaxs).
 
 The file chooser shows files on the computer running TomoSWAXS. When you access
 a remotely hosted application, your data must be accessible on that computer.
@@ -161,7 +161,8 @@ reader supports integrated data from ForMAX X/rotation mesh scans.
 
 The **SWAXS measurements** panel is below **Crop and resolution** on the right. Select a
 scan under **Scan / Y**, then choose X and rotation with the list spinboxes or
-sliders. Arrow keys and the −/+ buttons step between acquired values. Typed
+sliders. The up/down arrow keys and the small arrows on the right of each field
+step between acquired values. Typed
 values are accepted only when present in the selected scan. Both plots follow
 the selection. **Measurement details** contains the original motor readbacks.
 
@@ -268,7 +269,7 @@ pan. Zooming all the way out returns to the reference scale and crop-centre
 anchor. Fine detail is retained during panning; newly exposed areas load as needed.
 
 
-**Resolution** chooses how much image detail to load. OME-Zarr images can contain
+**OME-Zarr level** chooses how much image detail to load. OME-Zarr images can contain
 several resolutions: level 0 is full resolution, and higher levels contain
 progressively fewer voxels. **Automatic** adapts the resolution to the visible region within the
 **Voxel array limit (MiB)**. Zooming in can therefore reveal finer detail.
@@ -280,16 +281,16 @@ reports the resolution actually being displayed, including any further
 subsampling needed to fit the limit.
 
 Changing resolution preserves the crop’s physical region. Cropping and depth
-changes keep the camera still. Rotation uses the centre of the crop intersected
-with the depth slab. At Full depth it uses the crop centre; without cropping,
-that is the centre of the volume. If a frozen slab lies outside the crop,
-rotation uses the crop centre. Panning changes the framing.
+changes keep the camera still. A live slice or Full thickness uses the crop centre for rotation. A frozen slice
+uses the centre of its intersection with the crop, falling back to the crop
+centre when that intersection is empty. Panning changes the framing.
 Choose **Saved views → Default camera** to recentre and fit the crop. The project
 remembers crop, resolution, Automatic, depth and frozen-region settings per sample.
 
 ## Open and import CT volumes
 
-An OME-Zarr image opens directly through **Sample → Open sample…**. TIFF and HDF5 inputs must first be
+A scalar 3D OME-Zarr image opens directly through **Sample → Open sample…**.
+The reader expects ZYX array order and physical X/Y/Z pixel sizes in its metadata. TIFF and HDF5 inputs must first be
 converted to an OME-Zarr image; the import dialog asks where to save it. Within a
 project, the destination defaults to its data folder. For an external destination,
 use the folder button to choose the directory and edit the destination name as
@@ -300,8 +301,8 @@ Progress identifies the resolution level being written and the total number of
 levels. The first is full resolution; subsequent levels are progressively coarser.
 
 For an image hosted online, choose **URL** in **Sample → Open sample…**, paste the HTTP or
-HTTPS address of the OME-Zarr image and click **Open**. Crop, resolution and Auto
-detail work with the hosted image. An active project remembers its URL. The
+HTTPS address of the OME-Zarr image and click **Open**. Crop, fixed resolution
+levels and Automatic work with the hosted image. An active project remembers its URL. The
 machine running TomoSWAXS must be able to reach that address.
 
 For hdf5-zarr-server, use the OME-Zarr image URL returned when the data service
@@ -315,11 +316,11 @@ when you edit one; clear it to enter each size independently.
 
 ### Import an HDF5 volume
 
-Select the HDF5 file through **Sample → Open sample…**. **HDF5 volume dataset** lists its
+Select the HDF5 file through **Sample → Open sample…**. **Dataset** lists its
 numeric 3D arrays with their dimensions and data types. Select the CT array;
 a file containing a single candidate selects it automatically.
 
-**Stored dimension order** assigns axes to the dataset’s first, second and third
+**Dimension order** assigns axes to the dataset’s first, second and third
 dimensions. ZYX is the fallback assumption; dimension labels in the file supply
 the order when available. Recognized `/metadata/pixel_size_cm` supplies an isotropic starting pixel
 size in µm. Otherwise enter the pixel sizes, which initially show 1 µm.
@@ -336,14 +337,14 @@ the imported OME-Zarr image itself. This also changes the sizes seen by other
 projects referencing that image.
 
 **Sample → Sample settings → File direction for sample Y** corrects
-the orientation when a TIFF’s dimension order was assumed incorrectly. Here,
-file X means columns, Y means rows and Z means the stack. Choose the file
+which stored image direction is vertical in the viewer. For TIFF, file X means
+columns, Y means rows and Z means the stack. Choose the file
 direction corresponding to the sample’s rotation axis. That assignment is saved
 with the sample in the project.
 
 ## Save an image
 
-Use the download icon in a visual panel's header to open **Export image**.
+Use the download icon in a visual panel's header to open its export dialog.
 Choose PNG or PDF, width and height in mm or pixels, raster resolution in dpi,
 text size in points, and a white background or the current colours. The aspect
 ratio initially follows the panel; unlock it to change width and height separately.
@@ -413,9 +414,11 @@ data. Use it if the volume disappears or drawing becomes corrupted, for example
 after hibernation. It preserves the camera, sample selection and viewing settings.
 Reloading the GUI in the browser also reinitialises rendering.
 
-The **Settings** gear provides color theme, text size, plot font size, the voxel array limit and
-**Remember panel layout and sizes**. This remembers splitter proportions as well
-as panel arrangement and is enabled by default. Changes to the limit in Crop and resolution are remembered too.
+The **Settings** gear provides **Color theme**, text size, plot font size, the
+voxel array limit, **Show coordinate axes** and **Remember panel layout and sizes**.
+Layout persistence remembers splitter proportions as well as panel arrangement
+and is enabled by default. Changes to the limit in Crop and resolution are
+remembered too.
 The size sliders apply changes when released. Plot font size is a percentage of
 interface text size; 100% uses matching sizes.
 These preferences are saved in the browser, along with crop units, Log I and
@@ -424,30 +427,15 @@ panels inside the main window when the page is reloaded.
 
 ### Transparent margins in Automatic
 
-Automatic omits fully transparent outer planes from the
-loaded array sent to VTK. Each face is scanned only until a potentially visible
-plane is found, with one extra voxel retained for interpolation. The test uses
-the current opacity mapping's zero-opacity boundary, not a fixed numerical
-near-zero tolerance. Float32 scalar values, including values much smaller than
-one, remain unchanged. Nonfinite values are retained conservatively.
+Automatic trims transparent outer regions before displaying the loaded array.
+If the smaller region fits at a finer level, it reads that level once. This can
+reveal more detail within the voxel-array limit. The Rendered line describes the
+array actually shown.
 
-The bounds found at the initial coarse level are mapped to full-resolution image
-coordinates, retaining that level's interpolation margin. It then loads the
-finest stored level that fits those bounds within its array budget, making at
-most one refinement read. Automatic uses its existing reservation for a
-retained overview. Fully transparent arrays stop refinement.
-
-Changing the colour mapping reconsiders the original coverage at the base
-resolution, so previously excluded material can return. The manual crop and
-source files remain unchanged. Small features absent from the coarse image can
-be excluded by this approximation; select an explicit level without Automatic
-to inspect the full selected region. A later Automatic zoom outside the
-refined box requests fresh data when the new target is finer than the original
-coarse check.
-
-**Rendered** gives the actual array
-dimensions, source level and size sent to VTK. A refinement read can temporarily overlap the previous array in memory, and decoding caches and
-VTK allocations are additional to the array budget.
+The initial coarse image determines which margins are transparent, so small
+features absent at that resolution can be omitted. An explicit OME-Zarr level
+shows the selected crop at that resolution. Changing colour mapping makes
+Automatic reconsider the original region.
 
 ### Red–cyan 3D glasses
 
@@ -473,4 +461,4 @@ retain their normal colours. The stereo image uses brightness rather than the
 normal colour mapping's hues. It renders two eye views and can be slower,
 particularly with CPU rendering. The enabled state, strength, Close foreground
 and Swap eyes choices are remembered in the browser. Automatic expands its loading region for
-both eyes; a frozen region remains fixed until unfrozen.
+both eyes; a frozen slab remains attached to the sample until unfrozen.

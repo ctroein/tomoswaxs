@@ -147,9 +147,7 @@ test before adding camera-following brick management or application controls.
 From the repository with the shared environment active:
 
 ```sh
-PYTHONPATH=src python tools/brick_rendering.py /path/to/sample.ome.zarr \
-  --output /path/to/inspection/brick-comparison \
-  --fine-level 2 --context-level 3 --fraction 0.4 --limit 128
+PYTHONPATH=src python tools/brick_rendering.py /path/to/sample.ome.zarr --output /path/to/inspection/brick-comparison --fine-level 2 --context-level 3 --fraction 0.4 --limit 128
 ```
 
 The output must be outside the repository. The tool writes diagnostic images,

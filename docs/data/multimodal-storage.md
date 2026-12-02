@@ -31,8 +31,10 @@ scattering bins (q, phi) -> intensity and uncertainty for measurement n
 ```
 
 We have CT pixel size and acquisition coordinates. We do not yet have the
-complete transformations joining those chains: stage geometry, rotation-zero
-conventions, reconstruction origin and axis directions are still missing.
+complete validated transformations joining those chains. Mira's later stack
+sketch supplies the stage order and rotating fine-stage projections used by the
+current estimate; reconstruction-origin conventions, absolute signs and the
+empirical trajectory correction still need confirmation.
 Store those relationships as unresolved, with provenance, until established.
 
 A measured pattern is associated with a beam path and sample pose. The viewer
@@ -217,6 +219,7 @@ and how beam overlap, weights and uncertainty should be handled. Obtain the
 scientists' interface for any single-scattering simulation or precomputed
 simulation products intended for display.
 
-With that information, define measured/simulated display selection and the Y
-coverage controls. NGFF 0.6 is a promising basis for image-coordinate relations;
+Measured X/rotation and sparse Scan / Y selection are already implemented.
+With that information, define any aggregation, broader coverage display and
+simulated-data selection. NGFF 0.6 is a promising basis for image-coordinate relations;
 retain the full acquisition coordinates and provenance alongside those images.

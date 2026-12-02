@@ -3,8 +3,9 @@
 Investigated 2026-11-24 against the working tree based on `5050205`.
 The baseline measurements below precede the changes recorded under
 Implemented follow-up. They describe the Intel rendering path at that time,
-not the current defaults or outstanding implementation tasks. The default
-voxel-array limit is now 256 MiB. Subsequent GPU and brick comparisons are in
+not the current defaults or outstanding implementation tasks. The current UI calls this mode Automatic under OME-Zarr level and uses physical
+Slice thickness; the Depth/Auto detail names below refer to the measured version.
+The default voxel-array limit is now 256 MiB. Subsequent GPU and brick comparisons are in
 [Brick rendering prototype](brick-rendering-prototype.md); Linux startup now
 selects a renderer as described in the [installation guide](installation.md#graphics-selection).
 

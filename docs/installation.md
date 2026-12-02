@@ -50,10 +50,12 @@ the TomoSWAXS host only needs its image URL.
 
 ## Start locally
 
-A prepared ForMAX CAD asset in `data/3dmodel/formax-reduced/` is detected
-automatically beside a checkout or under `--data-dir`. Use
-`--beamline-model /path/to/model.json` for another location. Preparation and
-placement are described in [the beamline notes](beamline-model.md).
+The ForMAX equipment model is downloaded when first requested in the interface;
+see [Optional ForMAX model](#optional-formax-model) for offline installation.
+A prepared local asset in `data/3dmodel/formax-reduced/` is detected automatically
+beside a checkout or under `--data-dir`. `--beamline-model /path/to/model.json`
+selects another prepared asset. Placement is described in
+[the beamline notes](beamline-model.md).
 
 From the checkout, with that environment active:
 

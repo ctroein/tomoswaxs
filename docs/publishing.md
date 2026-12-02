@@ -1,41 +1,40 @@
-# GitHub publication
+# Publishing TomoSWAXS
 
 The public repository is [ctroein/tomoswaxs](https://github.com/ctroein/tomoswaxs).
-This source checkout has its own existing Git history. Run the commands below
-from the checkout containing `pyproject.toml` and `src/tomoswaxs/`.
+This checkout already has `origin` configured and uses `main`. Review and commit
+source, tests and documentation before publishing; generated datasets, inspection
+artifacts and prepared CAD meshes belong outside Git.
 
-Review `git status` and the changes before creating the next local commit.
-Include new source files and tests required by the application; leave generated
-files and local IDE settings out of Git. The package rename also requires staging
-the removal of the old `src/nim_ct_saxs/` paths along with the new
-`src/tomoswaxs/` paths. The root MIT `LICENSE` and About text
-list Carl Troein, Emanuel Larsson, Mira Viljanen, Daniel White and Stuart Ansell.
+## Application releases
 
-Once local changes have been reviewed and committed, connect the remote:
+From a clean checkout with the development environment active:
 
-```sh
-git remote add origin https://github.com/ctroein/tomoswaxs.git
-git fetch origin
-git log --oneline --graph --all
+```bash
+python tools/version_bump.py patch
 ```
 
-GitHub was initialized separately with a licence commit. If that history remains
-independent, merge it into the local branch rather than replacing either history:
+Use `minor`, `major` or an explicit `X.Y.Z` instead of `patch` when appropriate.
+The script updates the package version and its matching `uv.lock` entry, checks
+the lockfile offline, commits those two files, creates `vX.Y.Z` and atomically
+pushes the current branch and tag to `origin`. It requires a clean working tree,
+matching package/lock versions and a tag that does not already exist. Run the
+relevant application checks before invoking it; the script checks the lockfile,
+not the application test suite.
 
-```sh
-git merge --allow-unrelated-histories origin/main
-```
+A failed lockfile check restores the original version files. A rejected push
+leaves the release commit and tag local for review and retry. The script does
+not create a GitHub Release page or publish a package to PyPI. See
+[Git and releases](development.md#git-and-releases) for version semantics and
+[installation and distribution](installation.md#updates-and-distribution) for
+wheel and source-archive builds.
 
-If `LICENSE` conflicts, retain the local MIT text with all five copyright holders,
-then stage the resolved file and complete the merge with `git commit`.
-Review any other conflicts before completing the merge. `git merge --abort`
-cancels an unfinished merge.
+## Equipment-model releases
 
-Publish the current local branch as GitHub's `main`:
+The ForMAX meshes are distributed separately as GitHub Release assets. The
+application catalogue currently selects the `models-v1` bundle and downloads it
+on first use. Model tags use the `models-` prefix and are excluded from the
+application's displayed Git version.
 
-```sh
-git push -u origin HEAD:main
-```
-
-HTTPS pushes require GitHub authentication with repository write access. No
-remote connection, merge, commit or push is performed by these instructions.
+Use `tools/prepare_beamline_release.py` to prepare a new immutable bundle, then
+publish its ZIP and checksum and update the application catalogue as described
+in [the model notes](beamline-model.md#optional-model-downloads).

@@ -1,13 +1,14 @@
 # Planned work
 
-Priorities recorded on 2026-11-23. Address Mira's new coordinate information
-first, comparing it with the current CT–SAXS registration assumptions in
-[Bamboo/ABS notes](data/bamboo-abs.md). Mira's motor-stack clarification and
-sketch were received on 2026-11-23. The motor-stack hypothesis is implemented,
+Status reviewed against the application on 2026-12-02. Coordinate evidence is
+recorded in the [Bamboo/ABS notes](data/bamboo-abs.md). Mira's motor-stack
+clarification and sketch were received on 2026-11-23. The motor-stack hypothesis
+is implemented,
 including rotating fine stages and an editable angular beam correction in the
 centred CT frame. The sinusoidal estimate is not an independently measured
 physical rotation-axis location.
-Confirming the absolute CT–SAXS registration remains the current priority.
+The absolute CT–SWAXS registration still needs confirmation from the beamline
+scientists.
 
 ## Completed startup changes
 
@@ -33,35 +34,36 @@ default is no longer an outstanding task.
 - Removed the standalone Resolution heading inside Crop and resolution.
 - Moved the resolution chooser beside its label and abbreviated levels as
   L0, L1, etc., preserving their numbering.
-- Paired the voxel-array-limit label with its field at the right of the row;
-  numeric contents are right-aligned too.
+- Paired the voxel-array-limit label and field in a left-aligned row; the
+  numeric contents remain right-aligned.
 
 ## Completed viewer controls and panel layout
 
 - Camera angle, slider and Play/Pause are in the viewing toolbar. Acquired
-  beam position and sample rotation are selected in SAXS measurements.
+  beam position and sample rotation are selected in SWAXS measurements.
 - Cropping updates the orbit pivot while leaving camera framing unchanged.
   Default camera recentres and fits the crop. Equipment views use upright orbit.
 - Expandable sections show disclosure triangles; measurement details explain
   Y recorded at scan start.
 - Colour mapping bounds are always visible with a Reset button.
 - Crop uses one axis label per row and a concise voxel-dimensions summary.
-- Resolution puts the array limit beside its input and reports loaded level,
-  dimensions and array size on short lines.
+- Crop and resolution reports the rendered array's dimensions, source level and
+  size once; the separate loaded-array and refinement-history messages are gone.
 
 ## Automatic detail
 
-Auto detail follows the camera within manual Crop. Depth selects a zoom-linked
-slab or full depth; Freeze region keeps the current region in sample coordinates
-while orbiting. Useful detail stays visible during motion. Bounded asynchronous
-loads refine the enclosing image-aligned array from coarse to fine, reusing a
-decoded-block cache. Project samples
-retain the mode, depth and frozen region. The design follows Neuroglancer's
+Automatic is the view-dependent OME-Zarr level option. Slice thickness is a
+physical distance that stays fixed while zooming; thickness, position and Freeze
+region also work at fixed levels. The detachable Slice panel follows the same
+plane with independent framing, zoom, panning and resolution selection. Freeze
+region holds the slab on the sample while orbiting. Useful detail stays visible
+during motion. Bounded asynchronous loads refine the enclosing image-aligned array from coarse to fine, reusing a
+decoded-block cache. Project samples retain the mode, depth and frozen region. The design follows Neuroglancer's
 view-dependent selection and depth controls; AGAVE and ChimeraX provided manual
 crop/refinement comparisons. See the user guide and development notes.
 
-Carl is satisfied with Auto detail (2026-11-26); treat further evaluation as
-normal application feedback rather than a separate outstanding task.
+Carl is satisfied with Automatic detail selection (2026-11-26); treat further
+evaluation as normal application feedback rather than a separate outstanding task.
 
 The existing-path improvements are implemented: separate required/prefetched
 coverage, keep useful detail while moving, a bounded decoded-block cache,
@@ -88,12 +90,13 @@ The old window-close failure is no longer an active to-do.
 
 ## Illustrative beamline context
 
-The first ForMAX model is implemented in the existing µCT viewer, with optional
-visibility and labels, Station overview and Sample close-up. It includes the
-combined motor stack and a truncated, cutaway flight-tube entrance. Published
-dimensions and illustrative assumptions are recorded in the
-[model notes](beamline-model.md). CAD replacements and mechanical animation
-remain later possibilities.
+The Scene menu offers Sample, Sample surroundings and Endstation in the µCT
+viewer. The supplied reduced CAD assembly is integrated, with a selected local
+equipment mesh and our compact coloured motor stack. The first mesh bundle is
+configured for download on demand as `models-v1`. Placement estimates, mesh
+selection and published dimensions are recorded in the
+[model notes](beamline-model.md). The motor-stage CAD, a CT arrangement with the
+microscope in place, and mechanical animation remain possible later work.
 
 ## Possible first-run profiles
 

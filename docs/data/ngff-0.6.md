@@ -39,7 +39,10 @@ not select that development format for project data.
 
 ## Installed-library findings
 
-The shared `nim` environment reports `ngff-zarr 0.52.0`. Its installed code and
+At the investigation date the shared `nim` environment used `ngff-zarr 0.52.0`.
+The current project requires `ngff-zarr[remote]>=0.53,<0.54`; the shared environment
+reports 0.53.0 on 2026-12-02. The capability probe below records the original
+0.52.0 investigation. That version's code and
 the [library's RFC-5 guide](https://ngff-zarr.readthedocs.io/en/latest/rfc5.html)
 provide concrete support beyond recognizing a version string:
 
@@ -80,7 +83,7 @@ are retained outside the repository in
 Current code in `volumes.py` reads a single multiscales image, extracting
 per-level scale and translation through `NgffImage`. Its geometry path does not
 traverse a scene or compose the additional transforms into the viewer's geometry.
-The TIFF importer explicitly writes version 0.5.
+The TIFF and HDF5 importers explicitly write version 0.5.
 
 The import-supplied pixel-size editor also directly accesses 0.5-style
 `multiscales.axes` and simple scale/translation dictionaries. In 0.6 the axes
