@@ -26,6 +26,7 @@ from .beamline_download import BeamlineDownloads
 from .rendering import create_render_window, device_option, reinitialise_graphics
 from .volume_shader import install_volume_ray_correction
 from .volume_bounds import transparent_crop
+from .image_export import ImageExports
 
 
 
@@ -37,7 +38,7 @@ def colour_mapping_step(high, low=0.):
     return max(math.ulp(0.),decade/(20 if magnitude/decade<2 else 10))
 
 
-class Demo(BeamlineDownloads, BeamlineContext, CameraControls, SaxsWorkflow, VolumeViewing, SavedViews, ApplicationUI, ProjectWorkflow):
+class Demo(ImageExports, BeamlineDownloads, BeamlineContext, CameraControls, SaxsWorkflow, VolumeViewing, SavedViews, ApplicationUI, ProjectWorkflow):
     def __init__(self, server=None, volume=None, data_directory=None, preview_mib=DEFAULT_PREVIEW_MIB, restore_project=True, render_device='auto',beamline_model=None):
         self._beamline_model_path=beamline_model
         self.render_device=device_option(render_device)
@@ -45,7 +46,7 @@ class Demo(BeamlineDownloads, BeamlineContext, CameraControls, SaxsWorkflow, Vol
         self.state = self.server.state
         self.state.trame__title = NAME
         self.server.enable_module(dict(serve={'nim-assets': str(Path(__file__).parent/'assets')},
-                                       styles=[f"/nim-assets/app.css?v={Path(__file__).parent.joinpath('assets/app.css').stat().st_mtime_ns}"], scripts=[f"/nim-assets/{name}?v={Path(__file__).parent.joinpath('assets',name).stat().st_mtime_ns}" for name in ('array-limit.js','updates.js','stereo.js','beam.js','workspace.js','preferences.js','coordinates.js','crop.js','saxs.js','projects.js')]))
+                                       styles=[f"/nim-assets/app.css?v={Path(__file__).parent.joinpath('assets/app.css').stat().st_mtime_ns}"], scripts=[f"/nim-assets/{name}?v={Path(__file__).parent.joinpath('assets',name).stat().st_mtime_ns}" for name in ('array-limit.js','updates.js','stereo.js','beam.js','workspace.js','preferences.js','coordinates.js','crop.js','saxs.js','swaxs-tools.js','image-export.js','projects.js')]))
         self.volume, self.spacing, self.origin = np.zeros((2,2,2),dtype=np.uint16), .02, np.full(3,-.01)
         self.volume_source = None
         self.contrast = (0., 65535.)
@@ -68,6 +69,7 @@ class Demo(BeamlineDownloads, BeamlineContext, CameraControls, SaxsWorkflow, Vol
         self._restore_project_pending=bool(restore_project and volume is None)
         self.state.restore_project_allowed=self._restore_project_pending
         self.init_saxs()
+        self.init_image_exports()
         self.init_saved_views()
         self.init_camera_controls()
         self.init_volume_viewing()
@@ -561,6 +563,7 @@ class Demo(BeamlineDownloads, BeamlineContext, CameraControls, SaxsWorkflow, Vol
             self.view.update()
 
     def update_scene(self, **_):
+        self.sync_crop_axes()
         self.sample.SetVisibility(bool(self.state.has_sample and self.state.has_volume))
         self.sync_beam_geometry()
         if self._applying_pose or self.state.volume_loading or not self.state.has_sample:
@@ -665,6 +668,8 @@ class Demo(BeamlineDownloads, BeamlineContext, CameraControls, SaxsWorkflow, Vol
         self.curve_figure.layout.annotations=annotations
         self.cake_figure.layout.annotations=annotations
         self.curve_figure.layout.yaxis.type = 'log' if self.state.log_iq else 'linear'
+        self.update_comparison_traces()
+        self.mark_swaxs_band()
         self.curve.update(self.curve_figure)
         self.cake.update(self.cake_figure)
 

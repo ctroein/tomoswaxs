@@ -22,7 +22,7 @@ class SampleManagement:
         if self.volume_source is not None:
             sources.append(dict(label='CT',path=str(self.volume_source.path)))
         for scan in getattr(self,'saxs_scans',[]):
-            sources.append(dict(label=scan.name,path=str(scan.path)))
+            sources.append(dict(label=scan.name,path=str(scan.path),scan_path=str(scan.path)))
             sources.append(dict(label=f'{scan.name} motor metadata',path=str(scan.metadata)))
         self.state.sample_sources=sources
         self.state.project_samples=rows

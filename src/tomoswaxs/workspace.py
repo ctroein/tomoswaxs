@@ -20,9 +20,14 @@ class DockWorkspace:
                                 raw_attrs=['@pointerdown.stop','@mousedown.stop','@click.stop','@keydown.stop']):
                     html.Input(type='checkbox',v_model=('log_iq',),disabled=('!has_sample',),raw_attrs=['aria-label="Log intensity"'])
                     html.Span('Log I')
+                self.curve_controls()
                 html.Span("{{ slice_level >= 0 ? 'L' + slice_level + (slice_preview ? ' preview' : '') : (slice_loading ? 'Loading…' : '') }}",
                           v_if=("$attrs.params.api.id === 'slice'",),classes='nim-tab-control',title=("slice_loading ? 'Loading L' + slice_target_level : 'Centre-plane source resolution'",))
                 self.volume_help()
+                with html.Button(v_if=("['volume','slice','iq','cake','qmap'].includes($attrs.params.api.id)",),classes='nim-tab-action',
+                        click='window.nimImageExport.open($attrs.params.api.id, $event)',title='Export image…',
+                        disabled=('volume_loading',),raw_attrs=[':aria-label="\'Export image: \' + $attrs.params.api.title"','@pointerdown.stop','@mousedown.stop','@click.stop']):
+                    quasar.QIcon(name='file_download',size='1rem',raw_attrs=['aria-hidden="true"'])
                 with html.Button(classes=("'nim-tab-action' + (workspace_detached.includes($attrs.params.api.id) ? ' is-detached' : '')",),
                         click='window.nimWorkspace.popout($attrs.params)',
                         title=("workspace_detached.includes($attrs.params.api.id) ? 'Return to main window' : 'Open in separate window'",),
@@ -44,11 +49,28 @@ class DockWorkspace:
                     html.Span('Loading volume region…',v_show=('render_loading',))
                     html.Span('{{ detail_notice }}',v_if=('detail_notice',))
         with DivLayout(app.server, 'nim_iq') as layout:
-            layout.root.classes = 'dock-panel'
+            layout.root.classes = 'dock-panel swaxs-tool-panel'
             app.curve = self.plot('curve')
+            with html.Div(classes='volume-status',role='alert'):
+                html.Span('{{ swaxs_tools_error }}',v_if=('swaxs_tools_error',))
         with DivLayout(app.server, 'nim_cake') as layout:
             layout.root.classes = 'dock-panel'
             app.cake = self.plot('cake')
+        with DivLayout(app.server,'nim_qmap') as layout:
+            layout.root.classes='dock-panel swaxs-tool-panel'
+            with html.Div(classes='swaxs-tool-row swaxs-band-controls'):
+                html.Label('q band',raw_attrs=['for="swaxs-q-low"'])
+                for key in ('low','high'):
+                    if key=='high':html.Span('to')
+                    html.Input(id=f'swaxs-q-{key}',type='number',step='any',v_model=(f'swaxs_q_{key}_input',),
+                        input=f"window.nimSwaxsTools.edit('{key}')",change='window.nimSwaxsTools.band()',disabled=('!saxs_available',),raw_attrs=[f'aria-label="q band {key}"'])
+                html.Span('{{ swaxs_q_unit }}')
+            html.P('{{ swaxs_map_error }}',v_if=('swaxs_map_error',),classes='picker-error',role='alert')
+            app.band_map=self.plot('band',click='window.nimSwaxsTools.mapClick($event)')
+            with html.Div(classes='volume-status',role='status'):
+                html.Span('Loading map…',v_show=('swaxs_map_loading',))
+            app.ensure_swaxs_map()
+            app.band_map.update(app.band_figure)
         app.init_slab_slice()
         with DivLayout(app.server,'nim_slice') as layout:
             layout.root.style='width:100%;height:100%;position:relative;'
@@ -58,6 +80,43 @@ class DockWorkspace:
             html.P('{{ slice_error }}',v_if=('slice_error',),role='alert',classes='picker-error')
         self.build_volume_controls()
         build_saxs_panel(app)
+
+    def curve_controls(self):
+        with html.Div(v_if=("$attrs.params.api.id === 'iq'",),classes='nim-tab-control swaxs-curve-controls',
+                raw_attrs=['@pointerdown.stop','@mousedown.stop','@click.stop','@keydown.stop']):
+            with html.Button(id='pin-swaxs-curve',classes='nim-tab-action',title='Pin current curve',
+                    click="trigger('nim_swaxs_pin', [sample_context])",disabled=('!saxs_available || saxs_loading',),
+                    raw_attrs=['aria-label="Pin current curve"']):
+                quasar.QIcon(name='push_pin',size='1rem',raw_attrs=['aria-hidden="true"'])
+            html.Button('Curves ▾',classes='nim-tab-action curve-menu-trigger',title='Curve visibility and pinned measurements',
+                click='window.nimWorkspace.viewHelp($event)',raw_attrs=['aria-label="Curves"','aria-haspopup="dialog"'])
+            with html.Div(classes='view-help curve-popup',raw_attrs=['popover="auto"','role="dialog"','aria-label="Curves"']):
+                with html.Label(classes='curve-legend-control'):
+                    html.Input(type='checkbox',v_model=('swaxs_show_legend',))
+                    html.Span('Show legend')
+                with html.Table(classes='curve-table',title='Coordinates use the CT registration, as in SWAXS measurements.'):
+                    with html.Thead():
+                        with html.Tr():
+                            for label in ('Curve','Y (µm)','X (µm)','Rotation (°)',''):html.Th(label)
+                    with html.Tbody():
+                        with html.Tr(title=('swaxs_current.details',)):
+                            with html.Td():
+                                with html.Label():
+                                    html.Input(type='checkbox',v_model=('swaxs_show_current',),raw_attrs=['aria-label="Show current curve"'])
+                                    html.Span('Current')
+                            for key in ('y','x','angle'):html.Td('{{ swaxs_current.'+key+' }}')
+                            html.Td()
+                        with html.Tr(v_for='pin in swaxs_pins',key=('pin.id',),title=('pin.details',)):
+                            with html.Td():
+                                with html.Label():
+                                    html.Input(type='checkbox',checked=('pin.visible',),change="trigger('nim_swaxs_visible', [pin.id, $event.target.checked, sample_context])",
+                                        raw_attrs=[':aria-label="\'Show \' + pin.label"'])
+                                    html.Span('●',style=("{color: pin.colour}",),raw_attrs=['aria-hidden="true"'])
+                                    html.Span('Pinned')
+                            for key in ('y','x','angle'):html.Td('{{ pin.'+key+' }}')
+                            with html.Td():
+                                html.Button('×',classes='nim-tab-action nim-tab-close',click="trigger('nim_swaxs_remove', [pin.id, sample_context])",title='Remove curve',
+                                    raw_attrs=[':aria-label="\'Remove \' + pin.label"'])
 
     def volume_help(self):
         with html.Div(v_if=("$attrs.params.api.id === 'volume'",),classes='view-help-anchor',
@@ -118,41 +177,42 @@ class DockWorkspace:
             html.P('{{ depth_diagram_error }}',v_if=('depth_diagram_error',),classes='picker-error',role='alert')
             with html.Div(classes='crop-units-row'):
                 html.Label('Units',raw_attrs=['for="crop-units"'])
-                with html.Select(id='crop-units',v_model=('crop_units',),title='Image coordinates before sample orientation. End bounds are exclusive.'):
+                with html.Select(id='crop-units',v_model=('crop_units',),title='Axes follow the sample’s laboratory orientation at zero rotation. Voxel end bounds are exclusive.'):
                     html.Option('Voxels',value='voxel');html.Option('µm',value='um')
                 with html.Div(classes='crop-actions'):
                     with html.Label():
                         html.Input(type='checkbox',v_model=('crop_handles',),disabled=('volume_loading || !has_volume',))
                         html.Span(' 3D handles')
-            for axis in 'xyz':
-                with html.Div(classes='crop-axis-row'):
-                    html.Label(axis.upper(),raw_attrs=[f'for="crop-{axis}-min"'])
-                    for side in ('min','max'):
-                        if side=='max':
-                            quasar.QRange(v_model=(f'crop_draft_{axis}',),min=('0',),max=(f'crop_max_{axis}',),step=('1',),
-                                dark=("ui_theme === 'dark'",),dense=True,track_size='4px',thumb_size='14px',
-                                thumb_path='M 10,0 A 10,10 0 1 1 10,20 A 10,10 0 1 1 10,0 Z',
-                                update_model_value=f"window.nimCrop.change('{axis}',$event)",
-                                change=f"window.nimCrop.change('{axis}',$event,true)",
-                                disable=('volume_loading || !has_volume',),classes='crop-range',
-                                raw_attrs=[f'aria-label="Crop {axis.upper()} range"'])
-                        with html.Span(classes='axis-number'):
-                            physical=f"window.nimCrop.display('{axis}',crop_draft_{axis}.{side},crop_units,crop_origin_um,crop_spacing_um)"
-                            commit=f"window.nimCrop.commit('{axis}','{side}',$event)"
-                            html.Input(type='number',id=f'crop-{axis}-{side}',
-                                min=(f"window.nimCrop.display('{axis}',0,crop_units,crop_origin_um,crop_spacing_um)",),
-                                max=(f"window.nimCrop.display('{axis}',crop_max_{axis},crop_units,crop_origin_um,crop_spacing_um)",),
-                                step=(f"crop_units === 'um' ? crop_spacing_um[{'xyz'.index(axis)}] : 1",),value=(physical,),
-                                raw_attrs=[f":aria-label=\"'Crop {axis.upper()} {'start' if side=='min' else 'end'} ' + (crop_units === 'um' ? '(µm)' : 'index')\""],
-                                input=f"window.nimCrop.input('{axis}','{side}',$event)",
-                                change=commit,keydown_enter=commit,__events=[('keydown_enter','keydown.enter.prevent')],disabled=('volume_loading || !has_volume',))
+            draft='({x:crop_draft_x,y:crop_draft_y,z:crop_draft_z})[row.axis]'
+            maximum='({x:crop_max_x,y:crop_max_y,z:crop_max_z})[row.axis]'
+            with html.Div(classes='crop-axis-row',v_for='row in crop_axis_controls',key=('row.label',)):
+                html.Label('{{ row.label }}',raw_attrs=[':for="\'crop-\' + row.label.toLowerCase() + \'-min\'"'])
+                for side in ('min','max'):
+                    if side=='max':
+                        quasar.QRange(model_value=(f'window.nimCrop.alignedRange(row,{draft})',),min=('0',),max=(maximum,),step=('1',),
+                            dark=("ui_theme === 'dark'",),dense=True,track_size='4px',thumb_size='14px',
+                            thumb_path='M 10,0 A 10,10 0 1 1 10,20 A 10,10 0 1 1 10,0 Z',
+                            update_model_value='window.nimCrop.alignedChange(row,$event)',
+                            change='window.nimCrop.alignedChange(row,$event,true)',
+                            disable=('volume_loading || !has_volume',),classes='crop-range',
+                            raw_attrs=[':aria-label="\'Crop \' + row.label + \' range\'"'])
+                    with html.Span(classes='axis-number'):
+                        physical=f'window.nimCrop.alignedDisplay(row,window.nimCrop.alignedRange(row,{draft}).{side},crop_units,crop_origin_um,crop_spacing_um)'
+                        commit=f"window.nimCrop.alignedCommit(row,'{side}',$event)"
+                        html.Input(type='number',id=(f"'crop-' + row.label.toLowerCase() + '-{side}'",),
+                            min=('window.nimCrop.alignedDisplay(row,0,crop_units,crop_origin_um,crop_spacing_um)',),
+                            max=(f'window.nimCrop.alignedDisplay(row,{maximum},crop_units,crop_origin_um,crop_spacing_um)',),
+                            step=("crop_units === 'um' ? crop_spacing_um['xyz'.indexOf(row.axis)] : 1",),value=(physical,),
+                            raw_attrs=[f":aria-label=\"'Crop ' + row.label + ' {'start' if side=='min' else 'end'} ' + (crop_units === 'um' ? '(µm)' : 'index')\""],
+                            input=f"window.nimCrop.alignedInput(row,'{side}',$event)",
+                            change=commit,keydown_enter=commit,__events=[('keydown_enter','keydown.enter.prevent')],disabled=('volume_loading || !has_volume',))
             html.P('{{ crop_notice }}',v_if=('crop_notice',),role='status',classes='settings-help')
             with html.Div(classes='crop-summary-row'):
                 html.Span('{{ render_target }}',classes='settings-help')
                 with html.Div(classes='crop-actions'):
                     with html.Button(classes='control-icon-button',click='window.nimCrop.reset()',disabled=('volume_loading || !has_volume',),title='Reset crop',raw_attrs=['aria-label="Reset crop"']):
                         quasar.QIcon(name='refresh',size='1.15rem',classes='app-icon',raw_attrs=['aria-hidden="true"'])
-                    with html.Button(classes='control-icon-button',click='window.nimCrop.copy()',disabled=('!has_volume',),title='Copy coordinates',
+                    with html.Button(classes='control-icon-button',click='window.nimCrop.copy()',disabled=('!has_volume',),title='Copy source-array slices (ZYX)',
                                      raw_attrs=['aria-label="Copy coordinates"']):
                         quasar.QIcon(name='content_copy',size='1.15rem',classes='app-icon',raw_attrs=['aria-hidden="true"'])
 
@@ -181,8 +241,11 @@ class DockWorkspace:
             remove_panel='window.nimWorkspace.removed($event)',
             panel_visibility='window.nimWorkspace.visibility($event)')
 
-    def plot(self, name):
-        figure = plotly.Figure(ref=f'{name}Plot',after_plot=f'window.nimPreferences.fitPlotDecorations(trame.refs.{name}Plot?.$el)',classes='plot',v_show=('has_sample',),style='width:100%;height:100%',display_logo=False,responsive=True)
+    def plot(self, name,**events):
+        after_plot=('window.nimSwaxsTools.fitCurveLegend(trame.refs.curvePlot?.$el)' if name=='curve' else f'window.nimPreferences.fitPlotDecorations(trame.refs.{name}Plot?.$el)')
+        figure = plotly.Figure(ref=f'{name}Plot',after_plot=after_plot,classes='plot',v_show=('has_sample',),style='width:100%;height:100%',display_logo=False,mode_bar_buttons_to_remove=("['toImage']",),responsive=True,**events)
         figure.layout = (f"window.nimPreferences.plotLayout({figure.key}.layout, ui_theme, ui_text_scale, ui_plot_scale)",)
         figure.data = (f"window.nimPreferences.plotData({figure.key}.data, ui_theme, ui_text_scale, ui_plot_scale)",)
+        if name=='curve':
+            figure.layout=(f"window.nimSwaxsTools.curveLayout(window.nimPreferences.plotLayout({figure.key}.layout, ui_theme, ui_text_scale, ui_plot_scale), trame.refs.curvePlot?.$el, {figure.key}.data)",)
         return figure

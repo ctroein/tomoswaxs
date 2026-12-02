@@ -1,6 +1,6 @@
 /* Dockview layout and panel lifecycle stay local to this browser. */
 (() => {
-  const panels={volume:{title:'µCT volume',template:'nim_volume'},iq:{title:'SWAXS 1D',template:'nim_iq'},cake:{title:'SWAXS cake',template:'nim_cake'},crop:{title:'Crop and resolution',template:'nim_crop'},saxs:{title:'SWAXS measurements',template:'nim_saxs'},slice:{title:'Slice',template:'nim_slice'}};
+  const panels={volume:{title:'µCT volume',template:'nim_volume'},iq:{title:'SWAXS 1D',template:'nim_iq'},cake:{title:'SWAXS cake',template:'nim_cake'},crop:{title:'Crop and resolution',template:'nim_crop'},saxs:{title:'SWAXS measurements',template:'nim_saxs'},slice:{title:'Slice',template:'nim_slice'},qmap:{title:'SWAXS q-band map',template:'nim_qmap'}};
   const legacyPanels={...panels,resolution:{title:'Resolution',template:'nim_resolution'}};
   function validLayout(layout) {
     if (!layout || !['HORIZONTAL','VERTICAL'].includes(layout.grid?.orientation) ||
@@ -25,9 +25,13 @@
     return {grid:{width:w,height:h,orientation:'HORIZONTAL',root:{type:'branch',size:h,data:[
       {type:'branch',size:main,data:[leaf('volume','1',top),{type:'branch',size:h-top,data:[leaf('slice','centre-plane',section),leaf('iq','2',left),leaf('cake','3',main-section-left)]}]},
       {type:'branch',size:side,data:[leaf('crop','crop-controls',h*.64),leaf('saxs','saxs-controls',h*.36)]}
-    ]}},nimControlsVersion:3,panels:Object.fromEntries(Object.entries(panels).map(([id,p])=>[id,{id,contentComponent:'DockPanel',params:{templateName:p.template},title:p.title,minimumHeight:100,minimumWidth:['crop','saxs'].includes(id)?260:180}])),activeGroup:'1'};
+    ]}},nimControlsVersion:3,panels:Object.fromEntries(Object.entries(panels).filter(([id])=>id!=='qmap').map(([id,p])=>[id,{id,contentComponent:'DockPanel',params:{templateName:p.template},title:p.title,minimumHeight:100,minimumWidth:['crop','saxs'].includes(id)?260:180}])),activeGroup:'1'};
   }
   function defaultPanelPosition(id,container) {
+    if(id==='qmap')for(const referencePanel of ['cake','iq']) {
+      const panel=container?.getPanel(referencePanel);
+      if(panel && panel.api.location.type!=='popout')return {referencePanel,direction:'within'};
+    }
     if(id!=='slice')return undefined;
     for(const [referencePanel,direction] of [['iq','left'],['cake','left'],['volume','below']]) {
       const panel=container?.getPanel(referencePanel);

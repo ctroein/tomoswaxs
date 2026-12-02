@@ -69,7 +69,44 @@
     const value=units==='um' ? state.get('crop_origin_um')[i]+Number(index)*state.get('crop_spacing_um')[i] : Number(index);
     return Number(value.toPrecision(12));
   }
+  function alignedRange(row,pair=state.get(`crop_draft_${row.axis}`)) {
+    const n=state.get(`crop_max_${row.axis}`);
+    const flip=value=>value==='' || value==null ? value : n-value;
+    return row.sign<0 ? {min:flip(pair.max),max:flip(pair.min)} : {...pair};
+  }
+  function alignedOrigin(row) {
+    const i='xyz'.indexOf(row.axis),o=state.get('crop_origin_um')[i];
+    return row.sign<0 ? -o-state.get(`crop_max_${row.axis}`)*state.get('crop_spacing_um')[i] : o;
+  }
+  function alignedDisplay(row,index,units=state.get('crop_units')) {
+    if(index==='' || index==null)return '';
+    const value=units==='um' ? alignedOrigin(row)+Number(index)*state.get('crop_spacing_um')['xyz'.indexOf(row.axis)] : Number(index);
+    return Number(value.toPrecision(12));
+  }
+  function alignedEdit(row,side,raw,finished=false) {
+    const i='xyz'.indexOf(row.axis);
+    let value=raw==='' ? '' : state.get('crop_units')==='um'
+      ? Math.round((Number(raw)-alignedOrigin(row))/state.get('crop_spacing_um')[i]) : Number(raw);
+    if(row.sign<0) {
+      side=side==='min' ? 'max' : 'min';
+      if(value!=='')value=state.get(`crop_max_${row.axis}`)-value;
+    }
+    const key=`crop_draft_${row.axis}`;
+    state.set(key,{...state.get(key),[side]:value});submit(finished);
+  }
   window.nimCrop={submit,display,
+    alignedRange,alignedDisplay,
+    alignedInput(row,side,event) {
+      if(state.get('crop_units')!=='um')alignedEdit(row,side,event.target.value);
+    },
+    alignedCommit(row,side,event) {
+      alignedEdit(row,side,event.target.value,true);
+      event.target.value=alignedDisplay(row,alignedRange(row)[side]);
+    },
+    alignedChange(row,value,finished=false) {
+      const n=state.get(`crop_max_${row.axis}`);
+      this.change(row.axis,row.sign<0 ? {min:n-value.max,max:n-value.min} : value,finished);
+    },
     level(value) {
       state.set('detail_enabled',value==='auto' || value==='detail');
       state.set('render_level',value==='detail' ? 'auto' : value);

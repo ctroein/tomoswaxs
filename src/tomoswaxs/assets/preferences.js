@@ -107,7 +107,7 @@
         textfont:{...font(trace.textfont,'body'),color:trace.textfont?.color ?? p.fg},
         ...(trace.legendgrouptitle ? {legendgrouptitle:{...trace.legendgrouptitle,font:font(trace.legendgrouptitle.font,'legend')}} : {})};
       return trace.type === 'scatter'
-        ? {...styled,line:{...trace.line,color:p.line}}
+        ? {...styled,line:{...trace.line,color:trace.meta?.pinned ? trace.line.color : p.line}}
         : {...styled,...(trace.customdata ? {customdata:heatmapHoverData(trace.customdata)} : {}),colorbar:{...trace.colorbar,nticks:3,
             tickfont:font(trace.colorbar?.tickfont,'tick'),title:{...trace.colorbar?.title,font:font(trace.colorbar?.title?.font,'colourbarTitle')}}};
     });

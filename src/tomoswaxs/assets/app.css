@@ -305,6 +305,37 @@ details > summary:focus-visible {outline:2px solid var(--accent);outline-offset:
 .slice-thickness-number {flex:none}
 .slice-thickness-number input[type=number] {width:8em;font-variant-numeric:tabular-nums}
 .depth-diagram {margin:0 0 .6rem;color:var(--text)}
+.swaxs-tool-panel {display:flex;flex-direction:column;min-height:0;position:relative}
+.swaxs-tool-panel > .plot {flex:1;min-height:0}
+.swaxs-tool-row {display:flex;align-items:center;flex-wrap:wrap;gap:.4rem .7rem;padding:.3rem .5rem}
+.swaxs-tool-row label {display:flex;align-items:center;gap:.25rem}
+.curve-menu-trigger {width:auto;padding:0 .2rem;white-space:nowrap;font-size:inherit;color:var(--text)}
+.curve-popup {max-width:calc(100vw - 16px);max-height:70vh;overflow:auto;line-height:1.35;cursor:auto}
+.curve-legend-control,.curve-table label {display:flex;align-items:center;gap:.35rem;white-space:nowrap}
+.curve-legend-control {margin-bottom:.4rem}
+.curve-table {border-collapse:collapse;font-variant-numeric:tabular-nums}
+.curve-table th,.curve-table td {padding:.25rem .4rem;white-space:nowrap;text-align:right}
+.curve-table th:first-child,.curve-table td:first-child {text-align:left}
+.curve-table th {font-weight:500;border-bottom:1px solid var(--border)}
+.curve-table .nim-tab-action {color:var(--text)}
+.image-export-dialog {width:min(48rem,calc(100vw - 2rem));max-height:calc(100vh - 2rem);overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:5px;padding:1rem}
+.image-export-dialog::backdrop {background:#0007}
+.image-export-dialog h2 {margin:0 0 .8rem;font-size:1.15rem}
+.export-options {display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:.45rem .8rem}
+.export-options>label {margin:0}
+.export-options input,.export-options select {min-width:0}
+.export-size,.export-number {display:flex;align-items:center;gap:.4rem}
+.export-size input[type=number] {width:6.5em;flex:1;min-width:3em}
+.export-size label {display:flex;align-items:center;white-space:nowrap;gap:.25rem}
+.export-size label input {width:auto;flex:none;min-width:0}
+.export-options>#export-format,.export-options>#export-background {justify-self:start;min-width:10em}
+.export-number input {width:6em}
+.export-preview {height:min(38vh,22rem);min-height:8rem;margin-top:.8rem;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.export-preview img {width:100%;height:100%;object-fit:contain}
+.export-status-row {display:flex;align-items:center;gap:.6rem;min-height:2rem}
+.export-status-row progress {width:5rem;margin-left:auto}
+.export-error {margin:.3rem 0}
+.swaxs-band-controls input {width:8em;min-width:5em}
 .depth-diagram svg {display:block;width:100%;height:auto;max-height:6rem;overflow:visible}
 .depth-diagram .depth-crop {fill:var(--hover);stroke:var(--text);stroke-width:1}
 .depth-diagram .depth-object {fill:var(--text);fill-opacity:.38}
@@ -338,7 +369,16 @@ details > summary:focus-visible {outline:2px solid var(--accent);outline-offset:
   .opacity-control input[type=range],.camera-controls input[type=range] {flex:none;width:135px}
 }
 
-.sample-data-source {margin:.5rem 0;overflow-wrap:anywhere;user-select:text}
+.sample-setting-row {display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin:.6rem 0}
+.sample-setting-row>label,.sample-setting-row>span {margin:0}
+.sample-settings-card .sample-name-row input {display:inline-block;flex:1;min-width:8rem;width:auto;margin:0}
+.sample-setting-row select {width:auto;margin:0}
+.sample-sources-scroll {max-height:14rem;overflow:auto;border:1px solid var(--border)}
+.sample-sources-table {width:100%;border-collapse:collapse;font-size:.95em}
+.sample-sources-table th,.sample-sources-table td {padding:.35rem .5rem;text-align:left;vertical-align:top;border-bottom:1px solid var(--border)}
+.sample-sources-table thead th {position:sticky;top:0;background:var(--panel);z-index:1}
+.sample-sources-table tbody th {font-weight:normal;white-space:nowrap}
+.sample-sources-table td {overflow-wrap:anywhere;user-select:text}
 
 .settings-row {display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
 .settings-row>label {flex:1;margin:0;min-width:10rem}

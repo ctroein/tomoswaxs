@@ -1,0 +1,35 @@
+/* Q-band drafts must survive older acknowledgements; map picks are explicit. */
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const values={sample_context:'sample',swaxs_q_low:.1,swaxs_q_high:.5,
+  swaxs_map_x:[-10,-5,0],swaxs_map_angles:[90,100],swaxs_map_scan:1,saxs_available:true,workspace_tabs:['qmap']};
+let listener;const calls=[];
+const state={get:k=>values[k],set:(k,v)=>values[k]=v,addListener:fn=>listener=fn};
+const window={trame:{state,trigger:(...args)=>calls.push(args)},nimSaxs:{select:(...args)=>calls.push(['select',...args])}};
+vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/tomoswaxs/assets/swaxs-tools.js'),'utf8'),{window});
+assert.equal(values.swaxs_q_high_input,.5,'Initial drafts must also work when ready was emitted before script loading');
+listener({type:'ready'});
+assert.equal(values.swaxs_q_high_input,.5);
+window.nimSwaxsTools.edit('low');values.swaxs_q_low_input='.15';window.nimSwaxsTools.band();
+window.nimSwaxsTools.edit('high');values.swaxs_q_high_input='.3';
+values.swaxs_q_low=.15;listener({type:'dirty-state',keys:['swaxs_q_low']});
+assert.equal(values.swaxs_q_high_input,'.3','An earlier band response must preserve the newer upper bound');
+window.nimSwaxsTools.band();assert.equal(calls.at(-1)[1][1],'.3');
+window.nimSwaxsTools.mapClick({points:[{curveNumber:0,x:-5,y:100}]});
+assert.equal(values.saxs_draft_scan,1);assert.equal(values.saxs_draft_row,1);assert.equal(values.saxs_draft_column,1);
+assert.deepEqual(calls.at(-1),['select',true,false],'Explicit map picks bypass the X lock');
+values.swaxs_map_loading=true;const count=calls.length;
+window.nimSwaxsTools.mapClick({points:[{curveNumber:0,x:0,y:90}]});
+assert.equal(calls.length,count,'Do not pick cells from an obsolete map during replacement');
+values.swaxs_q_low=.2;values.swaxs_q_high=.4;listener({type:'dirty-state',keys:['saxs_scan','swaxs_q_low','swaxs_q_high']});
+assert.equal(values.swaxs_q_low_input,.2);assert.equal(values.swaxs_q_high_input,.4);
+const place=window.nimSwaxsTools.legendPlacement;
+assert.equal(place(900,220,[30,180,200],14).orientation,'v','Low wide panels use a side legend');
+assert.equal(place(360,650,[30,180,200],14).orientation,'h','Tall panels use a top legend');
+assert.equal(place(500,220,[600],14).orientation,'h','Long labels must not squeeze the axes into a narrow column');
+const root={getBoundingClientRect:()=>({width:900,height:220})};
+const layout={showlegend:false,font:{size:14},margin:{l:52,r:12,t:8,b:32}};
+const hidden=window.nimSwaxsTools.curveLayout(layout,root,[{name:'Pinned',visible:true}]);
+assert.equal(hidden.margin.r,12);assert.equal(hidden.margin.t,8,'Hidden legends must return the space to the plot');
+assert.equal(layout.margin.t,8,'Adaptation must not mutate the source layout');
+console.log('SWAXS map selection and q-band draft checks passed.');

@@ -120,8 +120,27 @@ The q axis uses the units recorded in the file.
 
 **Log I** changes the curve’s intensity axis to a logarithmic scale. The cake
 uses logarithmic colours and an automatic colour range.
-Use the plot toolbar to zoom or export an image; double-click a plot to restore
+Use the plot toolbar to zoom; double-click a plot to restore
 its axis ranges.
+
+The pin icon in the **SWAXS 1D** tab header keeps the displayed I(q) curve for
+comparison as you browse other measurements. **Curves** opens visibility and
+removal controls, including a checkbox for the current curve and **Show legend**.
+These visibility choices also apply to exported plots. Pin labels use registered
+X/Y and rotation, matching the measurement controls. The Curves table gives
+coordinates with up to four decimal places; hover a row for its source and motor readings.
+The legend moves beside the axes in a low, wide panel and above them in a taller
+panel, allowing for the label widths and chosen plot font size.
+Pins are kept for the current session and cleared when another sample is opened.
+
+Open **View → Tabs → SWAXS q-band map** to show band intensity against motor X
+and scan rotation for the selected **Scan / Y**. Enter the q range above the map;
+the shaded band in SWAXS 1D shows that same range. Map colours represent
+∫ I(q) dq from the stored curves. Missing q intervals are excluded; hover shows
+the fraction of the band with data. Blank cells have no covered interval.
+Click a map cell to select its measurement in both SWAXS plots and the 3D view.
+The outlined marker follows the current measurement. Map coordinates are the
+nominal acquisition motor coordinates; the CT registration is applied in the 3D view.
 
 The plots remain empty until scattering data are attached. **Sample → Sample settings**
 identifies the current data sources.
@@ -129,6 +148,12 @@ identifies the current data sources.
 ## Browse measured SWAXS
 
 Choose **Sample → Load SWAXS scans…**.
+Files are added to the sample's existing scans, so you can load them one at a
+time. Selecting an already loaded file keeps a single entry. **Sample settings →
+Data sources** lists the attached scan and metadata files.
+Use **Remove** beside a scan in that table to remove it from the sample, together
+with its metadata reference. The files remain on disk. Removing the selected
+scan selects a remaining scan; removing the last leaves the CT sample open.
 Select an integrated `scan-XXXX_eiger_integrated.h5` file, or choose **Load scans
 in this directory** to attach the scans together. The corresponding motor
 metadata must be in `Metadata/scan-XXXX.h5` beside the integrated files. The
@@ -182,13 +207,15 @@ registration.
 
 ## See detail in a large image
 
-**Crop** chooses the part of the CT image to display. Its coordinates are voxel
-indices in the original image, before the sample’s axis assignment and rotation.
+**Crop** chooses the part of the CT image to display. X/Y/Z follow the sample's
+axis assignment in its zero-rotation laboratory orientation: Y is vertical and
+Z follows the beam. The crop rotates with the sample.
 **Units** switches the fields between voxels and µm. Physical values describe
-voxel boundaries in image coordinates; edits snap to the nearest voxel boundary.
+voxel boundaries along those axes; edits snap to the nearest voxel boundary.
 Switching units preserves the crop.
 The end index is exclusive: X from 40 to 120 selects 80 voxels. Use the paired
 slider handles or enable **3D handles** to adjust the box in the volume view.
+**Copy coordinates** copies slices in the stored OME-Zarr array's ZYX order.
 
 Choose **Automatic** under **OME-Zarr level** to concentrate the loaded data on
 the current view. Zooming in can then reveal finer OME-Zarr levels. Manual Crop remains the
@@ -308,11 +335,29 @@ If you supplied the pixel size during import, it can be revised under
 the imported OME-Zarr image itself. This also changes the sizes seen by other
 projects referencing that image.
 
-**Sample → Sample settings → Axis assignment → File direction for sample Y** corrects
+**Sample → Sample settings → File direction for sample Y** corrects
 the orientation when a TIFF’s dimension order was assumed incorrectly. Here,
 file X means columns, Y means rows and Z means the stack. Choose the file
 direction corresponding to the sample’s rotation axis. That assignment is saved
 with the sample in the project.
+
+## Save an image
+
+Use the download icon in a visual panel's header to open **Export image**.
+Choose PNG or PDF, width and height in mm or pixels, raster resolution in dpi,
+text size in points, and a white background or the current colours. The aspect
+ratio initially follows the panel; unlock it to change width and height separately.
+The preview shows the figure layout at the selected size, including legend placement.
+
+**Download PNG/PDF** saves through your browser. The suggested file name includes
+the sample and panel. Export settings are remembered in this browser. You can
+change format and download again from the same dialog.
+
+The export captures the view when the dialog is opened: camera, slice/crop,
+colour mapping, plot ranges, visible curves and legend. Plot PDFs retain vector
+curves and text. CT and Slice PDFs contain rendered images at the chosen raster
+resolution. Those views read the data detail needed for the output size within
+the voxel-array limit. Rendering and data reads have a progress indicator in the dialog.
 
 ## Keep work in a project
 
@@ -334,8 +379,8 @@ stored CT path. Relinking does not import a raw TIFF or HDF5 file.
 
 SWAXS scan records contain separate paths for the integrated HDF5 and motor
 metadata files. There is no bulk path repair or dedicated SWAXS relink action.
-Reattaching scans through Load SWAXS scans replaces their file references;
-manual `project.json` edits should be made while the project is closed.
+Load SWAXS scans adds file references to the sample. Manual `project.json` edits
+should be made while the project is closed.
 
 An imported CT image opens from its OME-Zarr alone. The original TIFF/HDF5 path
 is retained as import provenance in the Zarr metadata, not as a required source

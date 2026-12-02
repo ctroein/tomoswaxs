@@ -24,6 +24,11 @@ dependency versions. The application requires graphics support for VTK rendering
 on the machine running it; verify rendering on the intended workstation or
 compute node.
 
+Plot image export uses Kaleido and requires Chrome or Chromium on the
+application host. The Python export dependencies are included in the package.
+Kaleido discovers Chrome/Chromium automatically; `BROWSER_PATH` can select an
+installed browser executable. See [Kaleido's browser requirements](https://plotly.com/python/static-image-export/#chrome).
+
 ### Install with pip
 
 With Python 3.12 or newer available, installation from the checkout can also

@@ -29,6 +29,7 @@ class VolumeChecks(unittest.TestCase):
             path,values=self.fixture(folder)
             out=import_tiff(path,Path(folder)/'image.ome.zarr',[10,11,12])
             source=VolumeSource(out)
+            self.assertEqual(source.import_source,str(path))
             np.testing.assert_array_equal(source.read_region(np.s_[:,:,:]),values)
             np.testing.assert_allclose(source.spacing,[.01,.011,.012])
             np.testing.assert_allclose(source.origin,-(np.array(values.shape[::-1])-1)*source.spacing/2)

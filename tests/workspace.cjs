@@ -14,6 +14,8 @@ module.exports=function checkWorkspace(){
   assert.deepEqual(defaultPanelPosition('slice',container({volume:'grid'})),{referencePanel:'volume',direction:'below'});
   assert.equal(defaultPanelPosition('slice',container({iq:'popout'})),undefined);
   assert.equal(defaultPanelPosition('cake',container({iq:'grid'})),undefined);
+  assert.deepEqual(defaultPanelPosition('qmap',container({cake:'grid'})),{referencePanel:'cake',direction:'within'});
+  assert.deepEqual(defaultPanelPosition('qmap',container({cake:'popout',iq:'grid'})),{referencePanel:'iq',direction:'within'});
   const withoutCrop=JSON.parse(JSON.stringify(layout));
   delete withoutCrop.panels.crop;withoutCrop.grid.root.data[1].data.shift();
   assert.deepEqual(rememberedPanelPosition(closedPanelLocation(layout,'crop'),withoutCrop),{referencePanel:'saxs',direction:'above'});

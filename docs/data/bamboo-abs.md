@@ -384,9 +384,14 @@ registration transform were found in the integrated-file headers.
    calls its slice direction Z (`Z(number-of-slices)_X(width)_Y(height)`), and
    the current image-Z-to-lab-Y alignment is a working assignment. Confirm with
    the beamline scientists whether this slice direction is physically ForMAX Y,
-   and establish the full axis permutation and signs, before changing labels.
+   and establish the full axis permutation and signs before treating the alignment as verified.
    Distinguish stored array order, reconstructed-image axes and laboratory axes
    explicitly in the agreed convention.
+   UI follow-up (2026-12-01): Crop now applies the sample's existing axis
+   assignment, including signs, in its zero-rotation laboratory frame. For the
+   current assignment its Y row uses image Z and its Z row uses reversed image Y.
+   This follows the viewer model without changing the imported array or claiming
+   independent confirmation of the physical assignment.
 3. Which CT coordinates/regions do the sampled `swaxs_y` locations cover?
    What were the beam footprint and
    positional uncertainties?

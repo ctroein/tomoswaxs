@@ -101,3 +101,10 @@ Consider light/laptop, medium/desktop and heavy/workstation profiles for the
 voxel-array size limit and other resource settings. Defer the profile interface
 until several settings justify it. These are proposed profiles, not established
 hardware requirements.
+
+## Panel image export
+
+Implemented a shared PNG/PDF export dialog for the 3D viewer, Slice and SWAXS
+plots, with physical/pixel dimensions, resolution, text size, background and
+preview. Each export captures one panel. Combining panels into publication
+figures remains a possible later feature.

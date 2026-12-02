@@ -25,15 +25,15 @@
     numbers();
     state.set('saxs_input_notice','');
   }
-  function select(finished=false) {
+  function select(finished=false,keepX=true) {
     const scan=Number(get('saxs_draft_scan'));
     const row=Number(get('saxs_draft_row'));let column=Number(get('saxs_draft_column'));
     if(![scan,row,column].every(Number.isInteger) || row<0 || column<0 || row>=axis('angle').length || column>=axis('x').length) return;
-    if(get('saxs_lock_x') && Number.isFinite(lockedX) && lastSelection?.[0]===scan && lastSelection[1]!==row) {
+    if(keepX && get('saxs_lock_x') && Number.isFinite(lockedX) && lastSelection?.[0]===scan && lastSelection[1]!==row) {
       const xs=axis('x');
       column=xs.reduce((best,x,i)=>Math.abs(x-lockedX)<Math.abs(xs[best]-lockedX) ? i : best,0);
       state.set('saxs_draft_column',column);
-    } else if(!lastSelection || lastSelection[0]!==scan || lastSelection[2]!==column)lockedX=axis('x')[column];
+    } else if(!keepX || !lastSelection || lastSelection[0]!==scan || lastSelection[2]!==column)lockedX=axis('x')[column];
     const placement={};
     for(const key of ['x_origin','y_origin','x_offset','y_offset','x_sign','y_sign','angle_offset','angle_sign','camera_x','camera_y','pivot_x','pivot_z']) {
       const value=get(`saxs_map_${key}`) ?? (key.endsWith('_sign') ? 1 : 0);

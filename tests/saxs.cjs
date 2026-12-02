@@ -56,6 +56,9 @@ module.exports=async function checkSaxs(){
   values.saxs_draft_row=2;window.nimSaxs.select();window.nimSaxs.select(true);
   assert.equal(calls.at(-1)[1].column,1,'Angle changes choose nearest X to the original target, without accumulating drift');
   assert.equal(values.saxs_input_x,-.8);
+  values.saxs_draft_row=0;values.saxs_draft_column=0;window.nimSaxs.select(true,false);
+  assert.equal(calls.at(-1)[1].column,0,'An explicit map cell overrides the X lock for that selection');
+  values.saxs_draft_row=2;values.saxs_draft_column=1;window.nimSaxs.select(true,false);
   window.nimSaxs.step('x',1);
   window.nimSaxs.step('angle',-1);
   assert.equal(calls.at(-1)[1].column,2,'Moving X establishes a new locked coordinate');

@@ -75,6 +75,8 @@ module.exports = function checkPreferences() {
   assert.equal(lightData[0].x,data[0].x,'Preserve scientific arrays');
   assert.equal(data[0].line.color,'red','Never mutate shared plot data');
   assert.equal(lightData[0].line.color,'#087e91');
+  const pinned={...data[0],meta:{pinned:true}};
+  for(const theme of ['light','dark'])assert.equal(plotData([pinned],theme,100)[0].line.color,'red','Comparison colours must survive theming');
   const pixels=new Float64Array([1,2,3,4,NaN,6]);
   const encoded={dtype:'f8',shape:'2, 3',bdata:Buffer.from(pixels.buffer).toString('base64')};
   const rows=heatmapHoverData(encoded);

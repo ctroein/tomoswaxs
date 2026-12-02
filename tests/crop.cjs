@@ -86,5 +86,28 @@ module.exports=async function checkCrop(){
   window.nimCrop.level('1');
   assert.equal(calls.at(-1)[1].detail_enabled,false);
   assert.equal(calls.at(-1)[1].level,'1');
+  // Signed, sample-aligned controls retain canonical image-coordinate requests.
+  values.crop_max_x=100;values.crop_max_y=200;values.crop_max_z=300;
+  values.crop_bounds=[[10,70],[20,140],[30,220]];
+  listeners[0]({type:'dirty-state',keys:['sample_context']});await new Promise(setImmediate);
+  const labY={label:'Y',axis:'z',sign:1},labZ={label:'Z',axis:'y',sign:-1};
+  assert.equal(JSON.stringify(window.nimCrop.alignedRange(labY)),'{"min":30,"max":220}');
+  assert.equal(JSON.stringify(window.nimCrop.alignedRange(labZ)),'{"min":60,"max":180}');
+  values.crop_units='um';
+  assert.equal(window.nimCrop.alignedDisplay(labY,30),-90);
+  assert.equal(window.nimCrop.alignedDisplay(labZ,60),-40);
+  assert.equal(window.nimCrop.alignedDisplay(labZ,180),80);
+  const event={target:{value:'-10'}};window.nimCrop.alignedCommit(labZ,'min',event);
+  assert.equal(values.crop_draft_y.max,110);assert.equal(Number(event.target.value),-10);
+  window.nimCrop.alignedCommit(labZ,'max',{target:{value:'50'}});
+  assert.equal(values.crop_draft_y.min,50);
+  values.crop_units='voxel';
+  window.nimCrop.alignedInput(labZ,'min',{target:{value:'70'}});
+  assert.equal(values.crop_draft_y.max,130);
+  window.nimCrop.alignedChange(labZ,{min:90,max:120},true);
+  assert.equal(JSON.stringify(calls.at(-1)[1].crop),'[[10,70],[80,110],[30,220]]');
+  await window.nimCrop.copy();assert.equal(copied.at(-1),'[30:220, 80:110, 10:70]','Clipboard slices stay in source-array order');
+  await window.nimCrop.reset();
+  assert.equal(JSON.stringify(window.nimCrop.alignedRange(labZ)),'{"min":0,"max":200}');
 };
 if(require.main===module)module.exports().catch(error=>{console.error(error);process.exitCode=1;});

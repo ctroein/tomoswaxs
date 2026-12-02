@@ -96,7 +96,7 @@ class ApplicationUI:
                             html.Button('View',id='view-menu',classes='project-menu-trigger',raw_attrs=['aria-haspopup="menu"','aria-label="View"'])
                             with quasar.QMenu(target='#view-menu',auto_close=True,classes='project-menu'):
                                 html.Span('Tabs',classes='settings-help')
-                                for panel,label in [('volume','µCT volume'),('iq','SWAXS 1D'),('cake','SWAXS cake'),('slice','Slice'),('crop','Crop and resolution'),('saxs','SWAXS measurements')]:
+                                for panel,label in [('volume','µCT volume'),('iq','SWAXS 1D'),('cake','SWAXS cake'),('qmap','SWAXS q-band map'),('slice','Slice'),('crop','Crop and resolution'),('saxs','SWAXS measurements')]:
                                     with html.Button(click=f"window.nimWorkspace.toggle('{panel}')",raw_attrs=['role="menuitemcheckbox"',f':aria-checked="workspace_tabs.includes(\'{panel}\')"']):
                                         html.Span('✓',classes='tab-menu-check',raw_attrs=[f':style="{{visibility: workspace_tabs.includes(\'{panel}\') ? \'visible\' : \'hidden\'}}"','aria-hidden="true"'])
                                         html.Span(label)
@@ -212,17 +212,32 @@ class ApplicationUI:
                     with quasar.QCard(classes='sample-settings-card',raw_attrs=['role="dialog"','aria-labelledby="sample-settings-title"']):
                         with quasar.QCardSection():
                             html.H2('Sample settings',id='sample-settings-title')
-                            html.P('{{ data_notice }}',classes='settings-help')
-                            html.P('{{ volume_summary }}',classes='settings-help')
-                            with html.Details(v_if=('sample_sources.length',)):
-                                html.Summary('Data sources')
-                                with html.Div(v_for='source in sample_sources',key=('source.path',),classes='sample-data-source'):
-                                    html.Strong('{{ source.label }}')
-                                    html.Div('{{ source.path }}')
-                            with html.Div(v_if=('sample_choice',)):
-                                html.Label('Sample name',raw_attrs=['for=\"sample-name\"'])
+                            with html.Div(v_if=('sample_choice',),classes='sample-setting-row sample-name-row'):
+                                html.Label('Name',raw_attrs=['for="sample-name"'])
                                 html.Input(id='sample-name',v_model=('sample_name_draft',),disabled=('volume_loading',))
-                                html.Button('Rename sample',click=self.rename_sample,disabled=('volume_loading',))
+                                html.Button('Rename',click=self.rename_sample,disabled=('volume_loading',))
+                            with html.Label(classes='sample-setting-row'):
+                                html.Span('File direction for sample Y')
+                                with html.Select(v_model=('rotation_axis',),aria_label='File direction for sample Y',disabled=('volume_loading',)):
+                                    for axis,direction in [('x','columns'),('y','rows'),('z','stack')]:
+                                        html.Option(f'{axis.upper()} (TIFF {direction})',value=axis)
+                            with html.Div(v_if=('sample_sources.length',)):
+                                html.H3('Data sources')
+                                with html.Div(classes='sample-sources-scroll',role='region',aria_label='Loaded data sources',tabindex=0):
+                                    with html.Table(classes='sample-sources-table'):
+                                        with html.Thead():
+                                            with html.Tr():
+                                                html.Th('Data',scope='col');html.Th('File',scope='col');html.Th('Action',scope='col',v_if=('saxs_available',))
+                                        with html.Tbody():
+                                            with html.Tr(v_for='source in sample_sources',key=('source.path',)):
+                                                html.Th('{{ source.label }}',scope='row')
+                                                html.Td('{{ source.path }}',title=('source.path',))
+                                                with html.Td(v_if=('saxs_available',)):
+                                                    html.Button('Remove',v_if=('source.scan_path',),
+                                                        click="window.nimCoordinates.pause(); trigger('nim_saxs_remove_scan', [source.scan_path, sample_context])",
+                                                        disabled=('volume_loading || saxs_loading',),
+                                                        raw_attrs=[':aria-label="\'Remove SWAXS scan \' + source.label"'])
+                            html.P('{{ saxs_error }}',v_if=('saxs_error',),role='alert',classes='picker-error')
                             with html.Div(v_if=('sample_pixel_size_editable',)):
                                 html.H3('Pixel size (µm)')
                                 html.P('User-supplied pixel size from import. Changes are saved to OME-Zarr when this dialog closes.',classes='settings-help')
@@ -238,13 +253,6 @@ class ApplicationUI:
                                                        focus="window.nimPixelSizes.begin('sample')",
                                                        input=f"window.nimPixelSizes.change('sample','{axis}',$event.target.value)",
                                                        disabled=('volume_loading',))
-                            html.H3('Axis assignment')
-                            with html.Label():
-                                html.Span('File direction for sample Y ')
-                                with html.Select(v_model=('rotation_axis',),aria_label='File direction for sample Y',disabled=('volume_loading',)):
-                                    for axis,direction in [('x','columns'),('y','rows'),('z','stack')]:
-                                        html.Option(f'{axis.upper()} (TIFF {direction})',value=axis)
-                            html.P('Choose the file direction that represents sample Y.',classes='settings-help')
                             html.P('{{ sample_settings_notice }}',v_if=('sample_settings_notice',),role='status',classes='picker-error')
                         with quasar.QCardActions(align='right'):
                             html.Button('Close',click=self.close_sample_settings)
@@ -295,6 +303,9 @@ class ApplicationUI:
                                         ('trame-quasar','trame-quasar','https://github.com/Kitware/trame-quasar'),
                                         ('trame-dockview','trame-dockview','https://github.com/Kitware/trame-dockview'),
                                         ('Plotly','plotly','https://plotly.com/python/'),
+                                        ('Kaleido','kaleido','https://github.com/plotly/Kaleido'),
+                                        ('ReportLab','reportlab','https://www.reportlab.com/'),
+                                        ('Pillow','Pillow','https://python-pillow.org/'),
                                         ('trame-plotly','trame-plotly','https://github.com/Kitware/trame-plotly'),
                                         ('NumPy','numpy','https://numpy.org/'),
                                         ('h5py','h5py','https://www.h5py.org/'),

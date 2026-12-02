@@ -228,6 +228,8 @@ class VolumeSource:
         if not isinstance(multiscales, ngff.NgffMultiscales):
             raise ValueError('Select a scalar multiscale OME-Zarr image.')
         self.images = multiscales.images
+        provenance = (multiscales.root_attributes or {}).get('nim_import',{})
+        self.import_source = provenance.get('source') if isinstance(provenance,dict) else None
         for image in self.images:
             if tuple(image.dims) != ('z','y','x'):
                 raise ValueError(f'Expected scalar ZYX OME-Zarr data; found {image.dims}.')

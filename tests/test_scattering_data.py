@@ -154,6 +154,7 @@ class WorkflowChecks(unittest.TestCase):
                 app.close_project()
                 await app._saxs_attach_task;await app._saxs_task
                 app.state.project_new_directory=str(root/'new-project')
+                app.state.project_new_name='New project'
                 app.state.project_include_current=True
                 app.create_project()
                 await app._saxs_attach_task;await app._saxs_task

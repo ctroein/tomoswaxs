@@ -102,6 +102,37 @@ class IntegratedScan:
         self._cache.clear()
         self._norm2=None
 
+    def band_map(self,low,high,cancel=lambda:False):
+        """Integrate stored I(q) in bounded blocks, excluding uncovered intervals.
+
+        Linear interpolation clips the endpoint intervals exactly to the band.
+        Coverage is the integrated q width divided by the requested band width.
+        """
+        q=self.q
+        if not (np.all(np.diff(q)>0) and np.isfinite([low,high]).all() and q[0]<=low<high<=q[-1]):
+            raise ValueError('Choose an increasing q band within the measured q range.')
+        first=max(0,int(np.searchsorted(q,low,side='right'))-1)
+        last=min(len(q)-1,int(np.searchsorted(q,high,side='left')))
+        x=q[first:last+1]
+        left=np.maximum(x[:-1],low);right=np.minimum(x[1:],high)
+        width=right-left;step=np.diff(x)
+        t0=(left-x[:-1])/step;t1=(right-x[:-1])/step
+        w1=width*(t0+t1)/2;w0=width-w1
+        covered=(self.norm1[first:last]>0)&(self.norm1[first+1:last+1]>0)
+        count=int(np.prod(self.index.shape));values=np.full(count,np.nan);coverage=np.zeros(count)
+        block=max(1,min(256,4*1024**2//max(8,len(x)*8)))
+        with h5py.File(self.path,'r') as f:
+            data=f[ONE+'I']
+            for start in range(0,count,block):
+                if cancel():return None
+                a=np.asarray(data[start:start+block,first:last+1],dtype=float)
+                good=np.isfinite(a[:,:-1])&np.isfinite(a[:,1:])&covered
+                total=np.sum(np.where(good,a[:,:-1]*w0+a[:,1:]*w1,0.),axis=1)
+                valid=np.sum(good*width,axis=1)
+                values[start:start+len(a)]=np.where(valid>0,total,np.nan)
+                coverage[start:start+len(a)]=valid/(high-low)
+        return values.reshape(self.index.shape),coverage.reshape(self.index.shape)
+
     def read(self,row,column):
         n=self.index.frame(row,column)
         if n in self._cache:

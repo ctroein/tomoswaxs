@@ -11,6 +11,7 @@ import vtk
 from .volumes import VolumeSource, ImportCancelled
 from .auto_detail import AutoDetail
 from .sources import source_name
+from .orientation import sample_rotation
 
 
 def array_source(values, spacing, origin):
@@ -96,6 +97,7 @@ class VolumeViewing(AutoDetail):
             self.update_crop_widget()
 
     def publish_crop(self, spec, drafts=True):
+        self.sync_crop_axes()
         self.state.update(crop_origin_um=((self.render_source.origin-self.render_source.spacing/2)*1000).tolist(),
                           crop_spacing_um=(self.render_source.spacing*1000).tolist())
         self.state.crop_bounds=[list(pair) for pair in spec['crop']]
@@ -108,6 +110,22 @@ class VolumeViewing(AutoDetail):
                 self.state.dirty(key)
         if drafts:self.state.crop_revision+=1
 
+    def sync_crop_axes(self):
+        assignment=self.state.rotation_axis
+        if getattr(self,'_crop_axis_assignment',None)==assignment:return
+        self._crop_axis_assignment=assignment
+        alignment=sample_rotation(assignment)
+        axes=[]
+        for label,row in zip('XYZ',alignment):
+            i=int(np.argmax(np.abs(row)))
+            axes.append(dict(label=label,axis='xyz'[i],sign=int(row[i])))
+        self.state.crop_axis_controls=axes
+        if self.state.crop_bounds:self.update_crop_dimensions(self.state.crop_bounds)
+
+    def update_crop_dimensions(self,crop):
+        self.state.render_target='×'.join(str(crop['xyz'.index(row['axis'])][1]-crop['xyz'.index(row['axis'])][0])
+            for row in self.state.crop_axis_controls)+' voxels'
+
     def refresh_level_options(self, crop, level=None):
         options=self.render_source.level_options(float(self.state.volume_preview_mib),crop)
         automatic=next((o['level'] for o in options if o['fits']),len(options)-1)
@@ -119,7 +137,7 @@ class VolumeViewing(AutoDetail):
             items.append(dict(value=str(item['level']),label=text,disabled=not item['fits']))
         self.state.render_options=items
         chosen=automatic if level in (None,'auto') else level
-        self.state.render_target=f"{'×'.join(str(b-a) for a,b in crop)} voxels"
+        self.update_crop_dimensions(crop)
         return options,chosen
 
     def update_render_summary(self, volume):

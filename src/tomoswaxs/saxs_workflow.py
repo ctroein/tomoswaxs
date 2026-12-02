@@ -3,6 +3,7 @@ import asyncio
 from copy import deepcopy
 import logging
 import math
+import uuid
 from pathlib import Path
 
 import numpy as np
@@ -10,10 +11,13 @@ import numpy as np
 from .scattering_data import open_scans,scan_specs
 from .registration import initial_placement,positions,angles,MOTORS,motor_rows,rotation_warning
 from .orientation import sample_transform
+from .sources import is_http_url
+from .swaxs_tools import SwaxsTools
 
 
-class SaxsWorkflow:
+class SaxsWorkflow(SwaxsTools):
     def init_saxs(self):
+        self.init_swaxs_tools()
         self.saxs_scans=[]
         self._saxs_config=None
         self._saxs_scope=None
@@ -38,6 +42,7 @@ class SaxsWorkflow:
         self.state.client_only('saxs_draft_scan','saxs_draft_row','saxs_draft_column','saxs_input_notice','saxs_input_x','saxs_input_angle','saxs_lock_x')
         self.state.update(saxs_map_pivot_x=0.,saxs_map_pivot_z=0.)
         self.server.controller.trigger('nim_saxs_selection')(self.receive_saxs_selection)
+        self.server.controller.trigger('nim_saxs_remove_scan')(self.remove_saxs_scan)
 
     def scattering_record(self):
         if self.project and self.active_sample_id:
@@ -65,6 +70,7 @@ class SaxsWorkflow:
         if scope==self._saxs_scope:
             return
         self._saxs_scope=scope
+        self.reset_swaxs_tools()
         self._saxs_generation+=1
         self._saxs_pending=None
         self._saxs_requested_selection=None
@@ -116,9 +122,25 @@ class SaxsWorkflow:
         self.close_sample_settings()
         if self.state.show_sample_settings:
             return
-        self.state.update(picker_mode='saxs',show_volume_picker=True)
+        self.state.update(picker_mode='saxs',show_volume_picker=True,volume_directory=str(self.saxs_picker_directory()))
         self.configure_volume_filter()
         self.list_volume_directory()
+
+    def saxs_picker_directory(self):
+        """Prefer this sample's SWAXS files, then its original CT source."""
+        scans=(self._saxs_config or {}).get('scans',[])
+        if scans:
+            selected=min(max(int(self.state.saxs_scan),0),len(scans)-1)
+            ordered=[scans[selected],*scans[:selected],*scans[selected+1:]]
+        else:ordered=[]
+        candidates=[spec['path'] for spec in ordered]
+        if self.volume_source:
+            candidates.extend([getattr(self.volume_source,'import_source',None),self.volume_source.path])
+        for location in candidates:
+            if location and not is_http_url(location):
+                directory=Path(location).expanduser().parent
+                if directory.is_dir():return directory
+        return self.project.root if self.project else Path(self.state.volume_directory)
 
     def use_saxs_directory(self):
         self._saxs_attach_task=asyncio.create_task(self.attach_saxs_path(self.state.volume_directory))
@@ -128,9 +150,15 @@ class SaxsWorkflow:
             specs=scan_specs(path)
         except (OSError,ValueError) as error:
             self.state.volume_error=str(error);self.state.flush();return
-        await self.attach_saxs(specs,deepcopy(self._saxs_config))
+        config=deepcopy(self._saxs_config)
+        # GUI loading adds scans. Keep existing indices stable for the current
+        # measurement and pinned curves; selecting a file again updates its entry.
+        merged={str(Path(spec['path']).expanduser().resolve()):spec
+                for spec in (config or {}).get('scans',[])}
+        for spec in specs:merged[str(Path(spec['path']).expanduser().resolve())]=spec
+        await self.attach_saxs(list(merged.values()),config,preserve_tools=bool(config))
 
-    async def attach_saxs(self,specs,config=None,expected_context=None):
+    async def attach_saxs(self,specs,config=None,expected_context=None,preserve_tools=False):
         if expected_context is not None and expected_context!=self.state.sample_context:
             return
         self._saxs_generation+=1
@@ -179,6 +207,11 @@ class SaxsWorkflow:
                     with self.state:self.state.rotation_axis=defaults['axis_hint']
                 finally:self._applying_pose=False
             self.saxs_scans=scans
+            if preserve_tools:
+                self._map_generation+=1
+                self._map_key=None;self._map_pending=None
+                self.state.swaxs_map_loading=False
+            else:self.reset_swaxs_tools()
             self.signal_kind='measured'
             self.state.update(saxs_available=True,saxs_link_ct=True)
             self.publish_saxs_placement()
@@ -200,6 +233,72 @@ class SaxsWorkflow:
             if generation==self._saxs_generation and self._saxs_pending is None:
                 self.state.saxs_loading=False
             self.state.flush()
+
+    def remove_saxs_scan(self,path,context=None):
+        if context!=self.state.sample_context or self.state.volume_loading or self.state.saxs_loading:
+            return
+        removed=next((i for i,scan in enumerate(self.saxs_scans) if str(scan.path)==path),None)
+        if removed is None:return
+        previous=self._saxs_config
+        try:
+            config=deepcopy(previous)
+            config['scans'].pop(removed)
+            remaining=[scan for i,scan in enumerate(self.saxs_scans) if i!=removed]
+            active=int(self.state.saxs_scan)
+            selected=active-(removed<active) if active!=removed else min(removed,len(config['scans'])-1)
+            row,col=int(self.state.saxs_row),int(self.state.saxs_column)
+            if config['scans']:
+                replacement=remaining[selected]
+                row=min(row,replacement.index.shape[0]-1);col=min(col,replacement.index.shape[1]-1)
+                config['selection']=dict(scan=selected,row=row,column=col)
+            else:config=dict(kind='none',scans=[])
+            self._saxs_config=config
+            try:self.persist_saxs()
+            except Exception:
+                self._saxs_config=previous
+                raise
+            self._saxs_generation+=1;self._saxs_pending=None;self._saxs_restore=None
+            self._saxs_requested_selection=None;self._saxs_requested_context=None
+            self.saxs_scans[removed].clear_cache()
+            self.saxs_scans=remaining
+            # Selection RPCs carry numeric scan indices. Reject queued requests
+            # from before the indices changed, including pending map results.
+            self.state.sample_context=uuid.uuid4().hex
+            self._map_generation+=1;self._map_key=None;self._map_pending=None
+            self.state.update(swaxs_map_loading=False,saxs_error='',sample_settings_notice='')
+            pins=[]
+            for pin in self.state.swaxs_pins:
+                if pin['selection'][0]==removed:
+                    self._pinned_curves.pop(pin['id'],None)
+                else:
+                    pin=deepcopy(pin)
+                    pin['selection'][0]-=pin['selection'][0]>removed
+                    pins.append(pin)
+            self.state.swaxs_pins=pins
+            self._curve_identity=None
+            if self.saxs_scans:
+                self.state.update(saxs_scan=selected,saxs_row=row,saxs_column=col)
+                self.sync_saxs_marks()
+                scan=self.saxs_scans[selected]
+                self.signal=(scan.q,scan.phi,np.full((len(scan.phi),len(scan.q)),np.nan),np.full(len(scan.q),np.nan))
+                self.request_saxs_frame(selected,row,col)
+            else:
+                self._saxs_config=None;self._saxs_positions=[]
+                self.reset_swaxs_tools()
+                self.signal_kind='none'
+                self.signal=(np.empty(0),np.empty(0),np.empty((0,0)),np.empty(0))
+                self.state.update(saxs_available=False,saxs_loading=False,saxs_link_ct=False,saxs_sources=[],saxs_axes=[],
+                    saxs_y_marks=[],saxs_scan=0,saxs_row=0,saxs_column=0,saxs_frame_info='',saxs_frame='',
+                    saxs_selection_label='',saxs_flag='',saxs_recorded={},saxs_y_source='')
+            self.state.saxs_revision+=1
+            self.sync_sample_manager();self.update_plots()
+            self._saxs_setting_pose=True
+            try:self.update_scene()
+            finally:self._saxs_setting_pose=False
+        except Exception as error:
+            logging.getLogger(__name__).exception('Could not remove SWAXS scan')
+            self.state.sample_settings_notice=f'Could not remove SWAXS scan: {error}'
+        self.state.flush()
 
     @staticmethod
     def validate_saxs_placement(values):
@@ -289,6 +388,7 @@ class SaxsWorkflow:
                 if generation!=self._saxs_generation or context!=self.state.sample_context:
                     continue
                 self.signal=signal;self.signal_kind='measured'
+                self._curve_identity=(scan_index,row,column)
                 self.state.update(saxs_scan=scan_index,saxs_row=row,saxs_column=column)
                 details=scan.index.details(row,column)
                 self._saxs_config['selection']=dict(scan=scan_index,row=row,column=column)
@@ -300,6 +400,7 @@ class SaxsWorkflow:
                     f'Angle readback differs from the nominal {details["nominal_angle"]:g}° row.' if details['angle_flag'] else '',
                     rotation_warning(scan)]))
                 self.update_plots()
+                self.request_swaxs_map()
                 self.state.saxs_revision+=1
                 # A newer continuous pose takes precedence even when its nearest
                 # measurement is unchanged and therefore needed no second read.

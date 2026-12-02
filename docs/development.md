@@ -898,6 +898,20 @@ h5py work runs through `asyncio.to_thread`. Generation and sample-context tokens
 discard obsolete results. CT-driven reads do not snap the continuous CT pose.
 Sources and plots change together; a failed source attachment preserves the
 previous source. `saxs_ui.py` defines the detachable `nim_saxs` panel.
+GUI `attach_saxs_path()` merges scan references by resolved integrated-file path,
+retaining existing indices, selection, registration and pinned curves. Loading
+one file or a directory repeatedly does not duplicate entries. Low-level
+`attach_saxs()` still replaces the set for project restoration. A failed addition
+retains the previous set. `tests/test_saxs_attachment.py` covers sequential
+addition, duplicates, persistence/restoration and failed additions.
+`remove_saxs_scan()` removes the integrated scan and metadata references as one
+operation in Sample settings. Save the manifest before changing the loaded set;
+surface save failures and retain the prior set. Keep the active scan when it
+survives, otherwise select an adjacent survivor. Reindex retained pins and drop
+pins belonging to the removed scan. Change sample_context to invalidate queued
+scan-index selections and map/reader results. Removing the last scan persists
+`kind: none`, clears scattering panels and leaves the CT sample intact. Never
+delete source files. `tests/test_saxs_removal.py` covers these transitions.
 `assets/saxs.js` keeps drafts and incomplete numeric edits local and submits full
 selection requests through the existing interaction queue. Server revisions must
 not replace a newer pending selection or a number being typed.
@@ -922,6 +936,92 @@ nominal/recorded coordinates, persistence, sample switching, visible read errors
 and superseded reads. `saxs.cjs` covers browser draft preservation and selection.
 Real-data browser checks used Bamboo scans 135–137, including a flagged angle
 readback, rapid selection, linked CT positioning and detached-panel return.
+
+## SWAXS comparison and q-band map
+
+`swaxs_tools.py` owns session-local pinned curve snapshots (maximum 16) and the
+optional `qmap` dock panel. Pinning copies the completed measurement's q/I arrays,
+not an in-flight selection. Individual removal and current-curve visibility
+control the actual Plotly traces, including exported figures. Pins reset when
+the sample changes. Adding scans preserves existing pins. Preserve pinned trace identities, NumPy
+transport and explicit comparison colours through `plotData()` theme styling.
+Pinning and the Curves popover live in the `nim_tab` header, leaving the curve
+panel body for the plot. Visibility is explicit server state for the current
+curve, each pin and the legend, so exports use the displayed choices. The popup
+table uses registered viewer X/Y/rotation with units in the column headings;
+its tooltips retain file/frame and recorded motor coordinates. Pin labels are
+recomputed from their measurement references when CT registration changes;
+the captured q/I arrays remain unchanged.
+
+`curveLayout()` in `assets/swaxs-tools.js` chooses a vertical side legend for
+low, wide panels when the measured label widths leave sufficient axis space,
+otherwise a horizontal top legend. It accounts for the plot font size, wraps
+entries and bounds the legend height. A deferred ResizeObserver and after-plot
+check maintain placement across resizing and pop-outs. Hidden legends restore
+the plot margins. The final Plotly layout is also used for image export.
+
+The map uses nominal acquisition swaxs_x × tomo_ry, independently of the
+angle-dependent CT registration. `IntegratedScan.band_map()` reads only stored
+1D I(q) in bounded blocks (up to 256 frames / approximately 4 MiB). It integrates
+linearly between neighbouring q samples, clips endpoint intervals to the
+requested bounds, and excludes intervals with nonpositive normalization or a
+non-finite endpoint. Zero and negative stored intensities retain their signs.
+Coverage is the valid q width / requested width, not a renormalization of the
+integral. No detector cake reads or extra normalization factors are involved.
+
+One background map worker retains only the latest request; generation/context
+checks discard obsolete maps and stop reads between blocks. Map clicks in
+`assets/swaxs-tools.js` use `nimSaxs.select()` and the existing interaction queue,
+so linked plots and CT placement share the usual selection lifecycle. Selection
+changes reuse the map and update only its marker unless the scan/q band changed.
+The q band is shaded in the 1D figure, and errors remain visible in the map.
+`tests/test_swaxs_tools.py` covers comparisons, exact endpoint integration,
+coverage, cancellation, stale results and linked selection markers.
+`tests/swaxs-tools.cjs` covers initial/reloaded q drafts, newer edits surviving
+older acknowledgements and explicit map picks with X locking enabled.
+Measured-data browser checks exercised pinning/removal, hidden-current PNG
+export, map selection driving CT pose, light/dark styling and detached q-band
+editing/return. A local scan-135 map (421×51, q 0.05–0.1 Å⁻¹) took 0.14 s in
+one run with filesystem caching; this is not a cold-storage benchmark.
+
+## Panel image export
+
+`image_export.py` owns bounded export snapshots and PNG/PDF generation;
+`assets/image-export.js` provides one browser-local dialog in the panel's own
+document, including detached windows. Its preferences are stored separately at
+`tomoswaxs.image-export.v1`. The header export action replaces Plotly's separate
+PNG-only modebar action. Downloads are browser Blobs, with no host output path.
+
+Opening the dialog freezes scientific state. Plot data remain on the host as
+NumPy arrays; the client supplies current axis ranges, trace visibility and
+layout. Preview/final output reflow that captured layout for the chosen physical
+size, font and background. Kaleido renders Plotly PNG/PDF with Chrome; PDF
+curves/text remain vector. Logical layout units use 96 pixels/inch; text points
+are converted by 96/72. PNG gets the exact requested dimensions and pHYs DPI.
+ReportLab places rendered VTK PNGs at the physical PDF page size.
+
+`export_scene.py` snapshots camera, pose, crop/depth planes, lookup/opacity
+functions, stereo settings and visible props. It clones scene props/mappers and
+uses worker-owned rendering windows and graphics resources. No live window size,
+camera, transfer function or resident image is modified. Automatic 3D selection
+uses output pixel pitch and the voxel-array budget, including the existing single
+transparent-margin refinement. Fixed levels are retained. Stereo ROI includes
+both eyes. Slice independently selects its level and samples the captured
+oblique plane, preserving its framing/pan. Source reads use a bounded cache and
+cancel event; each snapshot retains only its last prepared volume/plane.
+
+Preview jobs are serial with the newest draft retained, and render to at most
+1000 pixels on the longest side. Final exports use the requested raster size.
+Export limits are 16384 pixels per side and 64 million pixels total; overly
+small plot layouts report a visible sizing error. Closing cancels reads, releases
+the snapshot and discards late results. At most three host snapshots are retained.
+Failures are logged and surfaced in the dialog. `test_image_export.py` covers
+physical sizing, vector PDF, DPI, detail selection, cancellation and live-scene
+invariants; `image-export.cjs` covers browser preferences and conversions.
+Measured-data browser checks downloaded PNG and PDF from all five visual panels,
+including a detached pinned-only curve view. Equipment captures covered both
+background choices and caption isolation. Generated PDFs were checked with
+Poppler; PNG dimensions/DPI and unchanged live camera/crop were verified.
 
 ## Icon sources
 
@@ -1023,6 +1123,17 @@ cell indices at full resolution, with exclusive ends. Physical level transforms
 (including translated downsampling centres) map these bounds to ZYX chunk reads.
 The VTK image receives the selected level’s spacing and the cropped origin.
 Cropping planes enforce the exact physical region at coarse levels.
+
+Crop controls display laboratory XYZ in the sample's zero-rotation reference
+orientation. `sync_crop_axes()` derives a signed permutation from
+`sample_rotation(rotation_axis, 0)`, shared with rendering. The client maps each
+row onto its image-axis draft; reversed voxel endpoints are `[N-end,N-start]`.
+Their physical origin is `-origin-N*spacing`, with positive display spacing.
+This changes presentation only: canonical bounds, persistence, reads and copied
+ZYX array slices retain source-image coordinates. Changing the assignment keeps
+the selected voxels, and sample rotation keeps the control basis fixed. The
+crop-dimensions summary follows displayed XYZ order. `test_crop_axes.py` and
+`crop.cjs` cover permutations, signs, physical edges and inverse edits.
 
 Explicit levels are loaded without additional subsampling and must fit the
 voxel-array size limit. Auto chooses the finest fitting level, falling back to
