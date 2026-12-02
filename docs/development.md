@@ -1147,7 +1147,11 @@ Layout migration version 3 folds the former `nim_resolution` panel into it.
 the existing bounded queue. Server acknowledgements leave newer drafts intact;
 reload and sample changes restore drafts from canonical bounds. The rendering
 worker coalesces requests, cancels old chunk reads and checks generation/source/
-sample context before installing an array. Crop handles use the same controller
+sample context before installing an array. Stale completions are discarded
+without rolling back current controls or requeuing their obsolete crop. There
+is no manual rendering-load cancellation entry point. Tests use completed reads
+that ignore cooperative cancellation to exercise the generation/context guards.
+Crop handles use the same controller
 on release; intermediate handle movement clips the loaded volume. Rendering
 resolution changes preserve the camera. Crop changes update the independent orbit
 pivot from the crop centre, or the crop–slab intersection for a frozen slice,

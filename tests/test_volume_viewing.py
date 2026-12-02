@@ -91,7 +91,9 @@ class CropChecks(unittest.TestCase):
         async def scenario():
             context=app.state.sample_context
             def request(stop):
-                app.receive_volume_view(dict(crop=[[10,stop],[20,140],[30,130]],level='auto',limit=1),context)
+                # Exercise the read queue directly; Automatic has a separate
+                # settling/refinement scheduler covered in test_auto_detail.
+                app.receive_volume_view(dict(crop=[[10,stop],[20,140],[30,130]],level='0',limit=64),context)
             request(150)
             for _ in range(100):
                 if started.is_set():break
@@ -103,7 +105,7 @@ class CropChecks(unittest.TestCase):
         asyncio.run(scenario())
         self.assertEqual(len(calls),2)
         self.assertEqual(app._render_spec['crop'][0],(10,111))
-        self.assertEqual(app.volume.shape,(50,60,51))
+        self.assertEqual(app.volume.shape,(100,120,101))
         self.assertAlmostEqual(app.sample.GetProperty().GetScalarOpacityUnitDistance(),float(min(app._empty_source.spacing)))
         after=app.capture_view()
         # Cropping changes the independent pivot while keeping camera framing.
@@ -120,37 +122,64 @@ class CropChecks(unittest.TestCase):
         app.receive_pose(dict(beam_x=400,beam_y=100,angle=30),True)
         self.assertEqual(app.signal[2].size,0)
 
-    def test_cancel_and_stale_input_keep_the_loaded_array(self):
+    def test_stale_context_cannot_replace_the_loaded_array_or_current_crop(self):
         app=self.app();source=app.render_source
         original=source.preview;started=threading.Event();release=threading.Event()
-        loaded=app.volume
-        def slow(*args,**kwargs):
+        loaded=app.volume;committed=app.volume_view_state()['crop']
+        def slow(budget,cancel,crop,level,**kwargs):
             started.set();release.wait(3)
-            return original(*args,**kwargs)
+            # A completed read can arrive after it has become obsolete.
+            return original(budget,None,crop,level,**kwargs)
         source.preview=slow
         async def scenario():
-            spec=dict(crop=[[10,90],[20,100],[30,110]],level='auto',limit=64)
+            spec=dict(crop=[[10,90],[20,100],[30,110]],level='0',limit=64)
+            initial=[pair[:] for pair in app.state.crop_bounds]
             app.receive_volume_view(spec,'stale-context')
             self.assertIsNone(app._render_pending)
+            self.assertEqual(app.state.crop_bounds,initial)
             app.receive_volume_view(spec,app.state.sample_context)
-            for _ in range(100):
-                if started.is_set():break
-                await asyncio.sleep(.01)
-            self.assertTrue(started.is_set())
-            app.cancel_volume_render()
-            release.set();await app._render_task
-            started.clear();release.clear()
-            app.receive_volume_view(spec,app.state.sample_context)
-            for _ in range(100):
-                if started.is_set():break
-                await asyncio.sleep(.01)
-            self.assertTrue(started.is_set())
+            self.assertTrue(await asyncio.to_thread(started.wait,2))
+            generation=app._render_generation
             app.state.sample_context=uuid.uuid4().hex
+            current=[[5,100],[15,120],[25,140]]
+            app.publish_crop(dict(crop=current,level=0))
+            app.set_crop_planes(current)
+            planes=app.mapper.GetCroppingRegionPlanes()
             release.set();await app._render_task
-            self.assertEqual(app.state.crop_bounds,[[0,160]]*3)
-        asyncio.run(scenario())
+            self.assertEqual(app._render_generation,generation,'Context invalidation is independent of request generation')
+            self.assertEqual(app.state.crop_bounds,current)
+            self.assertEqual(app.mapper.GetCroppingRegionPlanes(),planes)
+        try:asyncio.run(scenario())
+        finally:release.set()
         self.assertIs(app.volume,loaded)
-        self.assertEqual(app.volume_view_state()['crop'],[[0,160]]*3)
+        self.assertEqual(app.volume_view_state()['crop'],committed)
+        self.assertFalse(app.state.render_loading)
+
+    def test_superseded_completed_read_cannot_install_before_latest_read(self):
+        app=self.app();source=app.render_source;original=source.preview;loaded=app.volume
+        started=[threading.Event(),threading.Event()];release=[threading.Event(),threading.Event()]
+        calls=[]
+        def slow(budget,cancel,crop,level,**kwargs):
+            n=len(calls);calls.append(crop);started[n].set();release[n].wait(3)
+            return original(budget,None,crop,level,**kwargs)
+        source.preview=slow
+        first=[[10,90],[20,100],[30,110]];latest=[[5,100],[15,120],[25,140]]
+        async def scenario():
+            context=app.state.sample_context
+            app.receive_volume_view(dict(crop=first,level='0',limit=64),context)
+            self.assertTrue(await asyncio.to_thread(started[0].wait,2))
+            app.receive_volume_view(dict(crop=latest,level='0',limit=64),context)
+            release[0].set()
+            self.assertTrue(await asyncio.to_thread(started[1].wait,2))
+            self.assertIs(app.volume,loaded,'Discard even a successful obsolete read that ignored cancellation')
+            self.assertEqual(app.state.crop_bounds,latest)
+            release[1].set();await app._render_task
+        try:asyncio.run(scenario())
+        finally:
+            for event in release:event.set()
+        self.assertEqual(len(calls),2)
+        self.assertEqual(app.volume.shape,(115,105,95))
+        self.assertEqual(app.volume_view_state()['crop'],latest)
         self.assertFalse(app.state.render_loading)
 
     def test_ome_zarr_project_reopens_the_selected_crop_and_level(self):

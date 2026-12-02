@@ -57,22 +57,6 @@ class VolumeViewing(AutoDetail):
         self._render_pending=None
         self.state.render_loading=False
 
-    def cancel_volume_render(self):
-        self.cancel_render_load()
-        if self.state.detail_enabled:
-            self.stop_detail_loading()
-            self.receive_volume_view(dict(crop=self.state.crop_bounds,level=self.state.render_level,
-                limit=self.state.volume_preview_mib),self.state.sample_context)
-            return
-        self.publish_crop(self._render_spec)
-        self.state.render_level=str(self._render_spec['level'])
-        self.state.render_error=''
-        self.refresh_level_options(self._render_spec['crop'],self._render_spec['level'])
-        self.set_crop_planes(self._render_spec['crop'])
-        self.update_crop_widget()
-        self.view.update()
-        self.state.flush()
-
     def sync_volume_controls(self, volume=None):
         if hasattr(self,'_slice_task'):self.cancel_slab_read()
         self.cancel_render_load()
@@ -264,11 +248,6 @@ class VolumeViewing(AutoDetail):
                     self.update_crop_widget()
                     self.view.update()
             finally:
-                if (generation==self._render_generation and context!=self.state.sample_context
-                        and source is self.render_source):
-                    # A pose recall can invalidate the context without changing
-                    # the source. Restore controls/planes to the retained array.
-                    if not kind:self.cancel_volume_render()
                 if self._render_pending is None:
                     self.state.render_loading=False
                 if kind and generation==self._render_generation:
