@@ -13,7 +13,7 @@
   const clean=value=>JSON.parse(JSON.stringify(value,(key,v)=>key.startsWith('_') || typeof v==='function' ? undefined : v));
   function dimensions(prefs) {return [prefs.width_mm,prefs.height_mm].map(mm=>Math.round(mm/25.4*prefs.dpi));}
   function plotView(panel) {
-    const ref={iq:'curvePlot',cake:'cakePlot',qmap:'bandPlot'}[panel];
+    const ref={iq:'curvePlot',cake:'cakePlot',qmap:'bandPlot',tomography:'tomoPlot'}[panel];
     const root=ref && window.trame.refs[ref]?.$el;
     const plot=root?.matches?.('.js-plotly-plot') ? root : root?.querySelector('.js-plotly-plot');
     if(!plot)return null;
@@ -53,6 +53,17 @@
       layout.legend={...layout.legend,orientation:'v',x:1.02+(beside ? (bar+font)/Math.max(1,w-52-right) : 0),y:1,xanchor:'left',yanchor:'top'};
       if(styles[0]?.colorbar)styles[0].colorbar={...styles[0].colorbar,x:1.02,xanchor:'left',len:beside ? 1 : Math.max(.1,(height-keyHeight)/height),y:0,yanchor:'bottom'};
     }
+    if(layout.yaxis?.scaleanchor==='x' && layout.xaxis?.range?.length===2 && layout.yaxis?.range?.length===2) {
+      const innerW=w-(layout.margin?.l || 0)-(layout.margin?.r || 0),innerH=h-(layout.margin?.t || 0)-(layout.margin?.b || 0);
+      const spanX=Math.abs(layout.xaxis.range[1]-layout.xaxis.range[0]),spanY=Math.abs(layout.yaxis.range[1]-layout.yaxis.range[0]);
+      const ratio=layout.yaxis.scaleratio || 1;
+      if(innerW>0 && innerH>0 && spanX>0 && spanY>0) {
+        const dx=Math.min(1,innerH*spanX/(ratio*spanY*innerW)),dy=Math.min(1,innerW*ratio*spanY/(spanX*innerH));
+        layout.xaxis.domain=[(1-dx)/2,(1+dx)/2];layout.yaxis.domain=[(1-dy)/2,(1+dy)/2];
+        if(styles[0]?.colorbar)styles[0].colorbar={...styles[0].colorbar,x:layout.xaxis.domain[1],y:.5,len:dy,yanchor:'middle'};
+      }
+    }
+    layout.annotations=(layout.annotations || []).map(a=>a.name==='tomo-beam-direction' ? {...a,arrowcolor:styles[2]?.line?.color || a.arrowcolor} : a);
     if(w-(layout.margin?.l || 52)-(layout.margin?.r || 12)<layout.font.size*6 || h-(layout.margin?.t || 8)-(layout.margin?.b || 32)<layout.font.size*4)
       throw new Error('Increase the image dimensions or reduce the text size to fit the plot labels.');
     return {layout,styles};

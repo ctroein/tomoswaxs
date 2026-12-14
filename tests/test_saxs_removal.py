@@ -68,7 +68,7 @@ class SaxsRemovalChecks(unittest.TestCase):
                 self.assertIn('Read-only project',app.state.sample_settings_notice)
             asyncio.run(run())
 
-    def test_standalone_removal_is_retained_and_scan_can_be_added_again(self):
+    def test_removal_is_retained_and_scan_can_be_added_again(self):
         with tempfile.TemporaryDirectory() as root:
             root=Path(root);path=fixtures.fixture(root);app=self.app()
             async def run():

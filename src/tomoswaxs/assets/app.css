@@ -1,4 +1,5 @@
 :root, :root[data-theme=dark] {
+  --ui-title-size:1.3rem; --ui-section-size:1.07rem; --ui-small-size:.9rem; --action-gap:.5rem;
   color-scheme:dark; --page:#0b1018; --surface:#101722; --panel:#151f2d;
   --text:#e1e7ef; --muted:#b8ccdf; --border:#40516b; --input:#0e1622;
   --button:#253449; --hover:#354b66; --accent:#78dce8; --divider:#253449;
@@ -22,17 +23,14 @@ label {font-size:.86rem;color:var(--text);white-space:nowrap}
 .app-shell {height:100dvh;display:flex;flex-direction:column;min-width:0}
 .app-header {padding:.525rem;display:flex;gap:.525rem;flex-wrap:wrap;justify-content:space-between;align-items:center;background:var(--surface)}
 .header-actions {display:flex;gap:.525rem;align-items:center}
-.app-name {font-size:1.3rem}
+.app-name {font-size:var(--ui-title-size)}
 .app-header > div {flex-wrap:wrap;justify-content:flex-end;min-width:0}
 .app-header > .header-actions {flex:1;justify-content:flex-start}
-.header-secondary {margin-left:auto}
+.header-secondary {margin-left:auto;display:flex;align-items:center;gap:var(--action-gap)}
 .settings-icon-button {display:inline-flex;align-items:center;justify-content:center;align-self:center;flex:none;width:calc(1lh + .45rem + 2px);height:calc(1lh + .45rem + 2px);padding:0;color:var(--accent)}
 .project-name {font-weight:bold;color:var(--accent);overflow-wrap:anywhere}
 .project-card.q-card {width:42rem;max-width:calc(100vw - 32px);background:var(--panel);color:var(--text)}
-.project-card h2 {font-size:1.7rem;line-height:1.3;margin:0 0 .6rem}
-.project-card h3 {font-size:1.07rem;line-height:1.4;margin:1.4rem 0 .4rem}
 .project-card input:not([type=checkbox]),.sample-settings-card input {display:block;width:100%;margin:.5rem 0;background:var(--input);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:.4rem}
-.project-card button {margin:.3rem .4rem .3rem 0}
 .project-card .settings-help {overflow-wrap:anywhere}
 .path-field {display:flex;align-items:center;gap:.4rem;margin:.5rem 0}
 .project-card .path-field input {flex:1;min-width:0;height:2.2rem;margin:0}
@@ -58,8 +56,6 @@ label {font-size:.86rem;color:var(--text);white-space:nowrap}
 .file-table tr:focus {outline:2px solid var(--accent);outline-offset:-2px}
 .file-details {font-size:.9rem;margin:.6rem 0;overflow-wrap:anywhere}
 .file-detail-path {color:var(--muted);font-size:.85rem}
-.volume-picker h2 {font-size:1.7rem;line-height:1.3;margin:0 0 .8rem}
-.picker-actions {display:flex;gap:.5rem}
 .picker-error {color:var(--notice);overflow-wrap:anywhere}
 .controls {display:flex;gap:.8rem;align-items:center;flex-wrap:wrap;padding:.7rem 1rem;background:var(--panel);border-bottom:1px solid var(--border);max-height:35vh;overflow:auto;flex-shrink:0}
 .panel-title {min-height:2.4rem;padding:.55rem 1rem;background:var(--panel);font-size:.86rem;color:var(--muted);display:flex;gap:.35rem;flex-wrap:wrap;justify-content:space-between;align-items:center;flex-shrink:0}
@@ -68,8 +64,6 @@ label {font-size:.86rem;color:var(--text);white-space:nowrap}
 .app-footer {padding:.4rem 1rem;background:var(--surface);font-size:.8rem;color:var(--muted);display:flex;gap:.5rem;flex-wrap:wrap;justify-content:space-between}
 .about-card.q-card,.sample-settings-card.q-card,.settings-dialog {width:40rem;max-width:calc(100vw - 32px);background:var(--panel);color:var(--text)}
 .sample-settings-card.q-card {width:90rem}
-.about-card h2,.sample-settings-card h2,.settings-dialog h2 {font-size:1.7rem;line-height:1.3;margin:0 0 .6rem}
-.about-card h3,.sample-settings-card h3 {font-size:1.07rem;line-height:1.4;margin:1.4rem 0 .4rem}
 .about-card p {font-size:1rem;line-height:1.5;margin:.6rem 0}
 .about-muted {color:var(--muted)}
 .about-card a,.about-card summary {color:var(--accent)}
@@ -84,7 +78,7 @@ label {font-size:.86rem;color:var(--text);white-space:nowrap}
 .settings-dialog output {float:right;font-variant-numeric:tabular-nums}
 .settings-help {color:var(--muted);font-size:.9rem;line-height:1.5;margin:0}
 .settings-check {display:flex;align-items:center;gap:.5rem}
-.settings-actions {display:flex;gap:.8rem;justify-content:space-between;margin-top:.5rem;flex-wrap:wrap}
+.settings-actions {justify-content:space-between;margin-top:.5rem}
 
 .dependency-item {display:flex;align-items:baseline;justify-content:space-between;gap:.5rem;min-width:0}
 .dependency-item a {overflow-wrap:anywhere}
@@ -96,9 +90,10 @@ label {font-size:.86rem;color:var(--text);white-space:nowrap}
 
 fieldset.controls {border:0;margin:0;min-width:0}
 .sample-name {overflow-wrap:anywhere}
-.samples-card.q-card {width:58rem;max-width:calc(100vw - 32px);background:var(--panel);color:var(--text)}
-.samples-card h2 {font-size:1.7rem;line-height:1.3;margin:0 0 .8rem}
-.samples-table-scroll {max-height:45vh;overflow:auto;margin-bottom:1rem}
+.samples-card.q-card {width:72rem;height:80vh;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);display:flex;flex-direction:column;background:var(--panel);color:var(--text)}
+.samples-card>.q-card__section {display:flex;flex-direction:column;flex:1;min-height:0;overflow:auto}
+.samples-card>.q-card__actions,.samples-card .sample-name-row,.samples-card .sample-management-actions {flex-shrink:0}
+.samples-table-scroll {flex:1;min-height:0;overflow:auto;margin-bottom:1rem}
 #project-samples {width:100%;border-collapse:collapse}
 #project-samples th,#project-samples td {padding:.45rem .6rem;text-align:left;border-bottom:1px solid var(--border)}
 #project-samples thead {position:sticky;top:0;background:var(--panel)}
@@ -106,9 +101,15 @@ fieldset.controls {border:0;margin:0;min-width:0}
 #project-samples tbody tr:hover {background:var(--hover)}
 #project-samples .file-selected {background:var(--button)}
 .sample-source {overflow-wrap:anywhere;max-width:20rem}
-#managed-sample-name {display:block;width:100%;margin:.4rem 0 .6rem;background:var(--input);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:.4rem}
-.sample-management-actions {display:flex;gap:.5rem;flex-wrap:wrap}
+#managed-sample-name {background:var(--input);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:.4rem}
 .empty-workspace {flex:1;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.welcome-content {width:34rem;max-width:calc(100% - 3rem);padding:2rem;color:var(--text)}
+.welcome-content p {font-size:1.1rem;line-height:1.5;margin:0 0 1.2rem}
+.welcome-recent {margin-top:2rem}
+.welcome-recent h2 {font-size:1.1rem;margin:0 0 .6rem}
+.welcome-recent ul {list-style:none;padding:0;margin:0}
+.welcome-recent li {margin:.3rem 0}
+.welcome-recent button {width:100%;text-align:left}
 .saxs-controls {min-width:260px}
 .saxs-fields {border:0;margin:1rem 0;padding:0;min-width:0}
 .saxs-fields>label,.saxs-fields>select {display:block;width:100%;margin:.5rem 0}
@@ -172,7 +173,6 @@ button:disabled {opacity:.45;cursor:default}
 .dock-workspace .dv-sash {z-index:5}
 
 .saved-view-card.q-card {width:34rem;max-width:calc(100vw - 32px);background:var(--panel);color:var(--text)}
-.saved-view-card h2 {font-size:1.5rem;line-height:1.3;margin:0 0 .7rem}
 .saved-view-card input[type=text] {display:block;width:100%;margin:.5rem 0;background:var(--input);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:.4rem}
 .saved-view-row {display:flex;gap:.5rem;align-items:center;margin:.5rem 0}
 .saved-view-row span {flex:1;min-width:0;overflow-wrap:anywhere}
@@ -214,7 +214,6 @@ button:disabled {opacity:.45;cursor:default}
 /* File navigation keeps the listing as the dialog's primary working area. */
 .volume-picker.q-card {width:64rem;height:90vh;max-height:90vh;display:flex;flex-direction:column}
 .volume-picker .picker-body {display:flex;flex-direction:column;min-height:0;flex:1;overflow:hidden;gap:.5rem}
-.volume-picker h2 {font-size:1.25rem;margin:0}
 .volume-picker .picker-navigation,.volume-picker .picker-filter {display:flex;align-items:center;gap:.5rem;flex-shrink:0}
 .volume-picker .picker-navigation input,.volume-picker .picker-filter input {flex:1;min-width:0;margin:0;padding:.35rem .5rem}
 .volume-picker .picker-navigation button {padding:.35rem;display:flex;align-items:center}
@@ -224,7 +223,7 @@ button:disabled {opacity:.45;cursor:default}
 .volume-picker .file-details strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:45%}
 .volume-picker .file-details span {color:var(--muted)}
 .volume-picker .picker-import-options {flex:0 1 auto;max-height:24vh;overflow:auto;border-top:1px solid var(--border);padding-top:.5rem}
-.volume-picker .picker-import-options h3 {font-size:1rem;margin:0 0 .4rem}
+.volume-picker .picker-import-options h3 {margin:0 0 .4rem}
 .volume-picker .picker-import-options input[type=text],.volume-picker .picker-import-options select {margin:.25rem 0;padding:.3rem .4rem}
 .volume-picker .picker-import-options p {margin:.3rem 0}
 .volume-picker .q-card__actions {flex-shrink:0}
@@ -254,6 +253,7 @@ button:disabled {opacity:.45;cursor:default}
 .registration-fields {display:flex;align-items:center;gap:.4rem}
 .registration-fields select {flex:1;min-width:0}
 .registration-source {overflow-wrap:anywhere}
+.registration-heading {display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
 
 .saxs-fields {margin:0;padding:0}
 .saxs-control-row {display:flex;align-items:center;gap:.5rem;margin:.35rem 0}
@@ -267,11 +267,12 @@ button:disabled {opacity:.45;cursor:default}
 .crop-units-row {display:flex;align-items:center;gap:.5rem;margin-bottom:.4rem}
 .crop-units-row select {width:auto;flex:none;margin:0}
 
-.saxs-coordinate .saxs-list-number {flex:0 1 auto;width:calc(9ch + 2.5rem);min-width:0}
+.saxs-coordinate .saxs-list-number {flex:none;width:calc(10ch + 3.5rem);min-width:0}
 .saxs-list-number input {flex:1;width:0;min-width:0;background:transparent;border:0;color:var(--text);padding:.25rem}
 .saxs-list-number .coordinate-unit {padding-right:.25rem}
 .saxs-registration>label {display:flex;align-items:center;gap:.4rem;justify-content:space-between}
 .saxs-registration>label select {width:auto;flex:1;min-width:0;margin:0}
+.volume-controls-panel.saxs-controls select {width:auto;max-width:100%;min-width:0;flex:0 1 auto}
 
 /* Compact viewing controls and explicit disclosure affordances. */
 details > summary {display:flex;align-items:center;gap:.45rem;cursor:pointer;list-style:none}
@@ -321,7 +322,6 @@ details > summary:focus-visible {outline:2px solid var(--accent);outline-offset:
 .curve-table .nim-tab-action {color:var(--text)}
 .image-export-dialog {width:min(48rem,calc(100vw - 2rem));max-height:calc(100vh - 2rem);overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:5px;padding:1rem}
 .image-export-dialog::backdrop {background:#0007}
-.image-export-dialog h2 {margin:0 0 .8rem;font-size:1.15rem}
 .export-options {display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:.45rem .8rem}
 .export-options>label {margin:0}
 .export-options input,.export-options select {min-width:0}
@@ -337,6 +337,12 @@ details > summary:focus-visible {outline:2px solid var(--accent);outline-offset:
 .export-status-row progress {width:5rem;margin-left:auto}
 .export-error {margin:.3rem 0}
 .swaxs-band-controls input {width:8em;min-width:5em}
+.swaxs-tool-panel .imagelayer image {image-rendering:pixelated}
+.swaxs-band-controls input[type=checkbox] {width:auto;min-width:0;margin:0}
+.swaxs-band-controls .beam-visibility {margin:0}
+.swaxs-q-fields {display:flex;align-items:center;gap:.5rem;flex:0 1 25rem;min-width:0}
+.swaxs-q-fields>.axis-number {flex:1;min-width:0}
+.swaxs-q-fields input {width:0;min-width:0}
 .depth-diagram svg {display:block;width:100%;height:auto;max-height:6rem;overflow:visible}
 .depth-diagram .depth-crop {fill:var(--hover);stroke:var(--text);stroke-width:1}
 .depth-diagram .depth-object {fill:var(--text);fill-opacity:.38}
@@ -357,7 +363,6 @@ details > summary:focus-visible {outline:2px solid var(--accent);outline-offset:
 .object-key::before {background:var(--text);opacity:.5}
 .pivot-key::before {background:var(--text);border-radius:50%}
 .detail-depth-value {font-size:.85rem;font-variant-numeric:tabular-nums;white-space:nowrap;min-width:6em;text-align:right}
-.saxs-x-lock[aria-pressed=true] {color:var(--accent);border-color:var(--accent);background:var(--hover)}
 
 .crop-actions>label {display:flex;align-items:center;gap:.3rem;margin:0 0 0 auto;white-space:nowrap}
 .registration-coordinate {display:flex;align-items:center;flex-wrap:wrap;gap:.4rem .6rem;margin:.5rem 0}
@@ -381,7 +386,7 @@ details > summary:focus-visible {outline:2px solid var(--accent);outline-offset:
 
 .sample-setting-row {display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin:.6rem 0}
 .sample-setting-row>label,.sample-setting-row>span {margin:0}
-.sample-settings-card .sample-name-row input {display:inline-block;flex:1;min-width:8rem;width:auto;margin:0}
+.sample-settings-card .sample-name-row input,.project-card .sample-name-row input,.samples-card .sample-name-row input {display:inline-block;flex:1;min-width:8rem;width:auto;margin:0}
 .sample-setting-row select {width:auto;margin:0}
 .sample-sources-scroll {max-height:24rem;overflow:auto;border:1px solid var(--border)}
 .sample-sources-table {width:100%;border-collapse:collapse;font-size:.95em}
@@ -444,3 +449,33 @@ button.control-icon-button {display:inline-flex;align-items:center;justify-conte
 .saxs-spin-arrows .saxs-spin-arrow:active:not(:disabled) {background:var(--border)}
 
 .stereo-status {margin:.4rem 0;font-size:.9rem;color:var(--text)}
+
+.registration-fit-dialog {width:1180px;max-width:96vw!important;max-height:94vh;overflow:auto}
+.registration-fit-options {border:0;padding:0;margin:0}
+.registration-fit-row {display:flex;align-items:center;gap:.45rem .8rem;flex-wrap:wrap;margin:.45rem 0}
+.registration-fit-row label,.registration-fit-band {display:inline-flex;align-items:center;gap:.35rem}
+.registration-fit-row input[type=number] {width:7.5rem;min-width:0}
+.registration-fit-row input[type=checkbox] {margin:0}
+.registration-fit-row select {width:auto;margin:0}
+.registration-fit-status {min-height:1.6rem;display:flex;align-items:center;gap:.5rem}
+.registration-fit-table {border-collapse:collapse;width:100%;margin:.5rem 0;font-variant-numeric:tabular-nums}
+.registration-fit-table th,.registration-fit-table td {text-align:right;padding:.25rem .45rem;border-bottom:1px solid var(--border)}
+.registration-fit-table th:first-child,.registration-fit-table td:first-child {text-align:left}
+.registration-fit-table th {font-weight:normal}
+.registration-fit-plot {height:clamp(240px,36vh,440px)}
+.registration-fit-plot .imagelayer image {image-rendering:pixelated}
+
+.registration-fit-number {width:8rem;flex:none}
+
+/* Shared dialog type roles and action-group layout. */
+:is(.q-dialog, dialog) h2 {font-size:var(--ui-title-size);font-weight:700;line-height:1.3;letter-spacing:normal;margin:0 0 .6rem}
+:is(.q-dialog, dialog) h3 {font-size:var(--ui-section-size);font-weight:600;line-height:1.4;letter-spacing:normal;margin:1.2rem 0 .4rem}
+:is(.q-dialog, dialog) h4 {font-size:1rem;font-weight:600;line-height:1.4;letter-spacing:normal;margin:1rem 0 .4rem}
+:is(.q-dialog, dialog) :is(input, select, button, table) {font-size:inherit}
+:is(.button-row,.q-card__actions,.picker-actions,.sample-management-actions,.welcome-actions,.settings-actions) {display:flex;align-items:center;flex-wrap:wrap;gap:var(--action-gap)}
+:is(.button-row,.q-card__actions,.picker-actions,.sample-management-actions,.welcome-actions,.settings-actions)>button {margin:0}
+.saxs-registration>.button-row {margin-top:.6rem}
+
+:is(.q-dialog, dialog) label {font-size:inherit}
+.q-dialog .q-table :is(th,td) {font-size:inherit}
+:is(.q-dialog, dialog) :is(.settings-help,.about-muted,.file-details,.file-detail-path,.licence-text) {font-size:var(--ui-small-size)}

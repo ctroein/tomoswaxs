@@ -40,6 +40,41 @@ class SwaxsToolChecks(unittest.TestCase):
             for low,high in ((.1,.1),(.4,.5),(.25,.2),(np.nan,.3)):
                 with self.assertRaises(ValueError):scan.band_map(low,high)
 
+    def test_q_minimum_follows_each_scans_normalization_coverage(self):
+        with tempfile.TemporaryDirectory() as root:
+            paths=[fixture(root,135),fixture(root,136)]
+            with h5py.File(paths[1],'a') as f:
+                f[ONE+'norm'][:]=[1.,1.,1.]
+                for base in (ONE,'/entry/default/data2d/orig/'):f[base+'q'][:]=[.1,.2,.4]
+            app=self.app()
+            async def run():
+                await app.attach_saxs([dict(path=str(p)) for p in paths]);await app._saxs_task
+                context=app.state.sample_context
+                app.open_swaxs_map(context);await app._map_task
+                self.assertEqual(app.state.swaxs_q_min,.2)
+                self.assertEqual(app.state.swaxs_q_low,.2)
+                app.set_swaxs_band(.22,.27,context);await app._map_task
+                app.state.saxs_scan=1;app.request_swaxs_map();await app._map_task
+                self.assertEqual(app.state.swaxs_q_min,.1)
+                self.assertEqual((app.state.swaxs_q_low,app.state.swaxs_q_high),(.22,.27))
+                app.set_swaxs_band(.1,9.,context);await app._map_task
+                self.assertEqual(app.state.swaxs_q_high,.4)
+                app.state.saxs_scan=0;app.request_swaxs_map();await app._map_task
+                self.assertEqual((app.state.swaxs_q_min,app.state.swaxs_q_low,app.state.swaxs_q_high),(.2,.2,.3))
+                app.set_swaxs_band(.1,.27,context)
+                await app._map_task
+                self.assertEqual(app.state.swaxs_map_error,'')
+                self.assertEqual(app.state.swaxs_q_low,.2)
+                app.set_swaxs_band(.22,9.,context);await app._map_task
+                self.assertEqual((app.state.swaxs_q_low,app.state.swaxs_q_high),(.22,.3))
+                self.assertEqual(app.state.swaxs_map_error,'')
+                app.saxs_scans[0].norm1[:]=0
+                app.request_swaxs_map()
+                self.assertIn('no q bins',app.state.swaxs_map_error)
+                self.assertFalse(app.state.swaxs_map_loading)
+                self.assertIsNone(app.state.swaxs_q_min)
+            asyncio.run(run())
+
     def test_pin_current_visibility_removal_and_scope(self):
         with tempfile.TemporaryDirectory() as root:
             path=fixture(root);app=self.app()
@@ -72,6 +107,8 @@ class SwaxsToolChecks(unittest.TestCase):
             async def run():
                 await app.attach_saxs([dict(path=str(path))]);await app._saxs_task
                 scan=app.saxs_scans[0]
+                self.assertEqual(app.state.swaxs_map_coordinate,'sample')
+                app.set_swaxs_map_coordinates('motor',app.state.sample_context)
                 with patch.object(scan,'read',side_effect=AssertionError('Map must not read cakes')):
                     app.open_swaxs_map(app.state.sample_context);await app._map_task
                 self.assertEqual(app.band_figure.data[0].z.shape,(3,4))
@@ -80,15 +117,26 @@ class SwaxsToolChecks(unittest.TestCase):
                 np.testing.assert_allclose(app.band_figure.data[1].x,[scan.index.nominal_x_um[1]])
                 np.testing.assert_allclose(app.band_figure.data[1].y,[90])
                 self.assertEqual(app.state.saxs_column,1)
+                heat=app.band_figure.data[0];original_values=heat.z;original_coverage=heat.customdata
+                with patch.object(scan,'band_map',side_effect=AssertionError('Coordinate changes must reuse the map')):
+                    app.set_swaxs_map_coordinates('sample',app.state.sample_context)
+                    np.testing.assert_allclose(heat.x,[-7.5,-2.5,2.5,7.5])
+                    np.testing.assert_allclose(app.band_figure.data[1].x,[-app.state.stage_x_um])
+                    np.testing.assert_allclose(app.state.swaxs_map_x,heat.x)
+                    self.assertIn('X relative to sample',app.band_figure.layout.xaxis.title.text)
+                    self.assertIs(heat.z,original_values);self.assertIs(heat.customdata,original_coverage)
+                    app.set_swaxs_map_coordinates('motor',app.state.sample_context)
+                    np.testing.assert_allclose(heat.x,scan.index.nominal_x_um)
+                    self.assertEqual(app.state.saxs_column,1)
                 app.set_swaxs_band(.22,.27,app.state.sample_context);await app._map_task
                 self.assertEqual(app.curve_figure.layout.shapes[0].x0,.22)
                 self.assertFalse(app.state.swaxs_map_loading)
                 self.assertEqual(app.state.swaxs_map_error,'')
                 app.set_swaxs_band(.3,.2,app.state.sample_context)
-                self.assertIn('increasing',app.state.swaxs_map_error)
+                self.assertIn('lower q limit',app.state.swaxs_map_error)
             asyncio.run(run())
 
-    def test_registered_labels_follow_mapping_and_pin_visibility_is_explicit(self):
+    def test_motor_labels_survive_registration_edits_and_pin_visibility_is_explicit(self):
         with tempfile.TemporaryDirectory() as root:
             path=fixture(root);app=self.app()
             async def run():
@@ -97,16 +145,16 @@ class SwaxsToolChecks(unittest.TestCase):
                 pin=app.state.swaxs_pins[0];identifier=pin['id']
                 self.assertNotIn('scan-',pin['label'])
                 self.assertIn(path.name,pin['details'])
-                self.assertAlmostEqual(float(pin['x']),app.state.beam_x,places=4)
-                self.assertAlmostEqual(float(pin['y']),app.state.beam_y,places=4)
+                self.assertAlmostEqual(float(pin['x']),app.saxs_scans[0].index.nominal_x_um[app.state.saxs_column],places=4)
+                self.assertAlmostEqual(float(pin['y']),app.saxs_scans[0].index.y_um[0],places=4)
                 original_y=app.curve_figure.data[1].y.copy()
                 old_x,old_y=float(pin['x']),float(pin['y'])
                 spec=dict(scan=app.state.saxs_scan,row=app.state.saxs_row,column=app.state.saxs_column,
                           placement={**app._saxs_config['placement'],'x_offset':100,'y_offset':50,'angle_offset':10})
                 app.receive_saxs_selection(spec,context);await app._saxs_task
                 pin=app.state.swaxs_pins[0]
-                self.assertAlmostEqual(float(pin['x']),old_x+100,places=4)
-                self.assertAlmostEqual(float(pin['y']),old_y+50,places=4)
+                self.assertAlmostEqual(float(pin['x']),old_x,places=4)
+                self.assertAlmostEqual(float(pin['y']),old_y,places=4)
                 self.assertEqual(app.curve_figure.data[1].name,pin['label'])
                 np.testing.assert_array_equal(app.curve_figure.data[1].y,original_y)
                 app.set_swaxs_curve_visible(identifier,False,context)

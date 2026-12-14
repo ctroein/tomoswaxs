@@ -1,6 +1,5 @@
 """Named per-sample position and camera bookmarks."""
 from copy import deepcopy
-from .sources import source_location
 import uuid
 
 from .projects import SAVED_VIEW_FIELDS, validate_saved_views
@@ -8,30 +7,21 @@ from .projects import SAVED_VIEW_FIELDS, validate_saved_views
 
 class SavedViews:
     def init_saved_views(self):
-        self._standalone_views={}
         self._saved_view_draft=None
         self._saved_view_context=None
         self.state.update(saved_view_items=[],saved_view_error='',show_saved_view_dialog=False,
                           saved_view_mode='manage',saved_view_name='',saved_view_edit_id='')
         self.state.client_only('show_saved_view_dialog')
 
-    def standalone_saved_views(self,path):
-        key=str(source_location(path)) if path is not None else '<synthetic>'
-        return deepcopy(self._standalone_views.get(key,[]))
-
     def current_saved_views(self):
         if not self.state.has_sample:
             return []
         if self.project and self.active_sample_id:
             return self.project.sample(self.active_sample_id).get('saved_views',[])
-        return self.standalone_saved_views(self.volume_source.path if self.volume_source else None)
-
-    def cache_current_saved_views(self):
-        key=str(self.volume_source.path) if self.volume_source else '<synthetic>'
-        self._standalone_views[key]=self.current_saved_views()
+        return []
 
     def sync_saved_views(self):
-        scope=(str(self.project.path),self.active_sample_id) if self.project and self.active_sample_id else (None,str(self.volume_source.path) if self.volume_source else '<synthetic>')
+        scope=(str(self.project.path),self.active_sample_id) if self.project and self.active_sample_id else (None,None)
         if getattr(self,'_saved_view_scope',None)!=scope:
             self._saved_view_scope=scope
             self._saved_view_draft=None
@@ -45,8 +35,7 @@ class SavedViews:
         if self.project and self.active_sample_id:
             self.project.update_sample(self.active_sample_id,saved_views=views)
         else:
-            key=str(self.volume_source.path) if self.volume_source else '<synthetic>'
-            self._standalone_views[key]=deepcopy(views)
+            raise ValueError('Open a project sample first.')
         self.state.saved_view_error=''
         self.sync_saved_views()
 
@@ -65,15 +54,16 @@ class SavedViews:
         try:
             self.check_saved_view_context(context)
             captured=self.capture_view()
-            view={key:deepcopy(captured[key]) for key in SAVED_VIEW_FIELDS}
+            view={key:deepcopy(captured[key]) for key in (*SAVED_VIEW_FIELDS,'measurement') if key in captured}
+            view['pose_frame']='lab-stage-v1'
             if pose is not None:
-                for field in ('beam_x','beam_y','angle'):
+                for field in ('stage_x_um','stage_y_um','angle'):
                     if pose[field] in ('',None):
                         raise ValueError('Finish editing position and angle before saving a view.')
                     view[field]=float(pose[field])
                 view['angle']=self.wrap_angle(view['angle'])
             validate_saved_views([dict(id='draft',name='draft',view=view)])
-            if any(abs(view[field])>self.beam_limit_um for field in ('beam_x','beam_y')):
+            if any(abs(view[field])>self.beam_limit_um for field in ('stage_x_um','stage_y_um')):
                 raise ValueError('Position is outside this sample’s current limits.')
             self._saved_view_draft=view
             self._saved_view_context=self.state.sample_context
@@ -146,7 +136,7 @@ class SavedViews:
             item=next(item for item in self.current_saved_views() if item['id']==identifier)
             validate_saved_views([item])
             view=item['view']
-            if any(abs(view[field])>self.beam_limit_um for field in ('beam_x','beam_y')):
+            if any(abs(view[field])>self.beam_limit_um for field in ('stage_x_um','stage_y_um')):
                 raise ValueError('Saved position is outside this sample’s current limits.')
             self._applying_pose=True
             try:

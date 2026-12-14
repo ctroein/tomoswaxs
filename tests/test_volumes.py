@@ -41,7 +41,7 @@ class VolumeChecks(unittest.TestCase):
             points=(np.array([0,3,7]),np.array([1,4,8]),np.array([2,5,9]))
             np.testing.assert_array_equal(source[points],values[points])
 
-    def test_standalone_axis_edits_preserve_dataset(self):
+    def test_project_axis_edits_preserve_dataset(self):
         with tempfile.TemporaryDirectory() as folder:
             path,values=self.fixture(folder)
             output=import_tiff(path,Path(folder)/'image.zarr',10)
@@ -145,8 +145,8 @@ class VolumeChecks(unittest.TestCase):
             self.assertFalse(app.state.volume_error,app.state.volume_error)
             np.testing.assert_array_equal(app.volume,source)
             self.assertGreater(app.state.beam_limit_um,1600)
-            app.receive_pose({'beam_x':2500},True)
-            self.assertEqual(app.state.beam_x,2500)
+            app.receive_pose({'stage_x_um':2500},True)
+            self.assertEqual(app.state.stage_x_um,2500)
             self.assertIsInstance(app.volume_source,VolumeSource)
             self.assertIn('no SWAXS data',app.state.data_notice)
             with app.state:
@@ -279,8 +279,8 @@ class VolumeChecks(unittest.TestCase):
             np.testing.assert_allclose(preview.spacing,[.004,.006,.008])
             np.testing.assert_allclose(preview.origin,[.007,.008,.009])
             app=Demo(get_server('test-translated-source',client_type='vue3'),volume=preview)
-            self.assertAlmostEqual(app.state.beam_x,134.)
-            self.assertAlmostEqual(app.state.beam_y,198.5)
+            self.assertAlmostEqual(app.state.stage_x_um,134.)
+            self.assertAlmostEqual(app.state.stage_y_um,198.5)
 
     def test_compressed_tiff_is_read_in_pages(self):
         with tempfile.TemporaryDirectory() as folder:

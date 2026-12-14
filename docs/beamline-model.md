@@ -103,8 +103,9 @@ below remain. The parked tomography microscope appears only in Endstation.
 The separate `230390_MAX_IV.STL` is not used in this assembly integration.
 
 `beamline/mesh.py` loads the coloured VTP and applies placement only to the
-equipment actor. CT registration, sample rotation and measured beam position
-retain their existing laboratory frame. The **Scene** menu has three exclusive
+equipment actor. CT registration uses the same fixed-beam laboratory frame. Acquired translations
+move the sample and schematic upper stages; tomo_ry rotates the stages above it.
+The imported equipment meshes remain stationary. The **Scene** menu has three exclusive
 levels: Sample (default), Sample surroundings and Endstation. Each selection fits
 the camera to that level; manual camera movement retains the selected geometry.
 Scene-level changes hold image publication until geometry and the fitted camera

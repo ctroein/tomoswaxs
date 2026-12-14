@@ -24,7 +24,7 @@ class DockWorkspace:
                 html.Span("{{ slice_level >= 0 ? 'L' + slice_level + (slice_preview ? ' preview' : '') : (slice_loading ? 'Loading…' : '') }}",
                           v_if=("$attrs.params.api.id === 'slice'",),classes='nim-tab-control',title=("slice_loading ? 'Loading L' + slice_target_level : 'Centre-plane source resolution'",))
                 self.volume_help()
-                with html.Button(v_if=("['volume','slice','iq','cake','qmap'].includes($attrs.params.api.id)",),classes='nim-tab-action',
+                with html.Button(v_if=("['volume','slice','iq','cake','qmap','tomography'].includes($attrs.params.api.id)",),classes='nim-tab-action',
                         click='window.nimImageExport.open($attrs.params.api.id, $event)',title='Export image…',
                         disabled=('volume_loading',),raw_attrs=[':aria-label="\'Export image: \' + $attrs.params.api.title"','@pointerdown.stop','@mousedown.stop','@click.stop']):
                     quasar.QIcon(name='file_download',size='1rem',raw_attrs=['aria-hidden="true"'])
@@ -59,18 +59,74 @@ class DockWorkspace:
         with DivLayout(app.server,'nim_qmap') as layout:
             layout.root.classes='dock-panel swaxs-tool-panel'
             with html.Div(classes='swaxs-tool-row swaxs-band-controls'):
-                html.Label('q band',raw_attrs=['for="swaxs-q-low"'])
-                for key in ('low','high'):
-                    if key=='high':html.Span('to')
-                    html.Input(id=f'swaxs-q-{key}',type='number',step='any',v_model=(f'swaxs_q_{key}_input',),
-                        input=f"window.nimSwaxsTools.edit('{key}')",change='window.nimSwaxsTools.band()',disabled=('!saxs_available',),raw_attrs=[f'aria-label="q band {key}"'])
-                html.Span('{{ swaxs_q_unit }}')
+                with html.Select(v_model=('swaxs_map_display',),change='window.nimSwaxsTools.display($event.target.value)',
+                        title='CT integrates raw intensities along each measurement’s beam path using a coarse full-volume overview.',raw_attrs=['aria-label="Map display"']):
+                    html.Option('SWAXS',value='swaxs')
+                    html.Option('CT',value='ct',disabled=('!has_volume',))
+                    html.Option('Both',value='both',disabled=('!has_volume',))
+                html.Label('X',raw_attrs=['for="swaxs-map-coordinate"'])
+                with html.Select(id='swaxs-map-coordinate',v_model=('swaxs_map_coordinate',),
+                        change='window.nimSwaxsTools.coordinates($event.target.value)',
+                        title=("swaxs_map_coordinate === 'sample' ? 'Beam offset from the specimen centre along laboratory X' : 'Nominal swaxs_x motor setting'",),
+                        raw_attrs=['aria-label="Map X coordinates"']):
+                    html.Option('relative to sample',value='sample')
+                    html.Option('swaxs_x',value='motor')
+                with html.Button(classes='control-icon-button',click='window.nimSwaxsTools.zoom()',
+                        disabled=('!has_volume || !saxs_available',),title='Zoom X to shared CT/SWAXS coverage',
+                        raw_attrs=['aria-label="Zoom X to shared coverage"',':aria-pressed="swaxs_map_zoom"']):
+                    quasar.QIcon(name=("swaxs_map_zoom ? 'zoom_out' : 'zoom_in'",),size='1.15rem',classes='app-icon',raw_attrs=['aria-hidden="true"'])
+                with html.Div(classes='swaxs-q-fields'):
+                    html.Label('q band',raw_attrs=['for="swaxs-q-low"'])
+                    for key in ('low','high'):
+                        if key=='high':html.Span('to')
+                        with html.Span(classes='axis-number saxs-list-number'):
+                            html.Input(id=f'swaxs-q-{key}',type='text',inputmode='decimal',role='spinbutton',v_model=(f'swaxs_q_{key}_input',),
+                                input=f"window.nimSwaxsTools.edit('{key}')",change=f"window.nimSwaxsTools.band('{key}')",disabled=("!saxs_available || swaxs_map_display === 'ct'",),
+                                keydown_up=f"window.nimSwaxsTools.step('{key}',1)",keydown_down=f"window.nimSwaxsTools.step('{key}',-1)",
+                                __events=[('keydown_up','keydown.up.prevent'),('keydown_down','keydown.down.prevent')],
+                                raw_attrs=['role="spinbutton"',f'aria-label="q band {key}"',':aria-valuemin="swaxs_q_min"',':aria-valuemax="swaxs_q_max"',f':aria-valuenow="swaxs_q_{key}_input"'])
+                            with html.Span(classes='saxs-spin-arrows'):
+                                for direction,icon,action in [(1,'arrow_drop_up','Increase'),(-1,'arrow_drop_down','Decrease')]:
+                                    with html.Button(type='button',tabindex=-1,classes='saxs-spin-arrow',disabled=("!saxs_available || swaxs_map_display === 'ct'",),
+                                            click=f"window.nimSwaxsTools.step('{key}',{direction})",raw_attrs=[f'aria-label="{action} q band {key}"','@mousedown.prevent']):
+                                        quasar.QIcon(name=icon,size='14px',raw_attrs=['aria-hidden="true"'])
+                    html.Span('{{ swaxs_q_unit }}')
             html.P('{{ swaxs_map_error }}',v_if=('swaxs_map_error',),classes='picker-error',role='alert')
+            current='window.nimSwaxsTools.mapCurrent(swaxs_map_loading, swaxs_map_generation, swaxs_map_rendered, swaxs_map_scan, saxs_scan, saxs_draft_scan)'
             app.band_map=self.plot('band',click='window.nimSwaxsTools.mapClick($event)')
+            app.band_map.style=(f"{{width:'100%',height:'100%',visibility: !saxs_available || ({current}) ? 'visible' : 'hidden'}}",)
             with html.Div(classes='volume-status',role='status'):
-                html.Span('Loading map…',v_show=('swaxs_map_loading',))
+                html.Span('Loading map…',v_show=(f'saxs_available && !({current}) && !swaxs_map_error && !saxs_error',))
             app.ensure_swaxs_map()
             app.band_map.update(app.band_figure)
+        with DivLayout(app.server,'nim_tomography') as layout:
+            layout.root.classes='dock-panel swaxs-tool-panel'
+            with html.Div(classes='swaxs-tool-row swaxs-band-controls'):
+                html.Label('q band',raw_attrs=['for="tomo-q-low"'])
+                for key in ('low','high'):
+                    if key=='high':html.Span('to')
+                    with html.Span(classes='axis-number saxs-list-number'):
+                        html.Input(id=f'tomo-q-{key}',type='text',inputmode='decimal',role='spinbutton',v_model=(f'tomo_{key}_input',),
+                            change='window.nimTomography.band()',disabled=('!saxs_available',),
+                            keydown_up=f"window.nimTomography.step('{key}',1)",keydown_down=f"window.nimTomography.step('{key}',-1)",
+                            __events=[('keydown_up','keydown.up.prevent'),('keydown_down','keydown.down.prevent')],
+                            raw_attrs=['role="spinbutton"',f'aria-label="Tomography q {key}"',':aria-valuemin="tomo_q_min"',':aria-valuemax="tomo_q_max"',f':aria-valuenow="tomo_{key}_input"'])
+                        with html.Span(classes='saxs-spin-arrows'):
+                            for direction,icon,action in [(1,'arrow_drop_up','Increase'),(-1,'arrow_drop_down','Decrease')]:
+                                with html.Button(type='button',tabindex=-1,classes='saxs-spin-arrow',disabled=('!saxs_available',),
+                                        click=f"window.nimTomography.step('{key}',{direction})",raw_attrs=[f'aria-label="{action} tomography q {key}"','@mousedown.prevent']):
+                                    quasar.QIcon(name=icon,size='14px',raw_attrs=['aria-hidden="true"'])
+                html.Span('{{ tomo_unit }}')
+                with html.Select(v_model=('tomo_display',),change='window.nimTomography.display($event.target.value)',raw_attrs=['aria-label="Tomography display"']):
+                    html.Option('SWAXS',value='swaxs');html.Option('CT',value='ct');html.Option('Overlay',value='overlay')
+                with html.Label(classes='beam-visibility',title='Beam path for the selected SWAXS measurement; the arrow points downstream.'):
+                    html.Input(type='checkbox',checked=('tomo_show_beam',),change='window.nimTomography.beam($event.target.checked)',disabled=('!saxs_available',))
+                    html.Span('Show beam')
+            app.tomo_plot=self.plot('tomo')
+            with html.Div(classes='volume-status',role='status'):
+                html.Span('Reconstructing…',v_show=('tomo_loading',))
+                html.Span('{{ tomo_error }}',v_if=('tomo_error',),classes='picker-error',role='alert')
+            app.ensure_tomography();app.tomo_plot.update(app.tomo_figure)
         app.init_slab_slice()
         with DivLayout(app.server,'nim_slice') as layout:
             layout.root.style='width:100%;height:100%;position:relative;'
@@ -94,10 +150,10 @@ class DockWorkspace:
                 with html.Label(classes='curve-legend-control'):
                     html.Input(type='checkbox',v_model=('swaxs_show_legend',))
                     html.Span('Show legend')
-                with html.Table(classes='curve-table',title='Coordinates use the CT registration, as in SWAXS measurements.'):
+                with html.Table(classes='curve-table',title='Coordinates identify the acquired motor settings.'):
                     with html.Thead():
                         with html.Tr():
-                            for label in ('Curve','Y (µm)','X (µm)','Rotation (°)',''):html.Th(label)
+                            for label in ('Curve','Y (µm)','swaxs_x (µm)','Rotation (°)',''):html.Th(label)
                     with html.Tbody():
                         with html.Tr(title=('swaxs_current.details',)):
                             with html.Td():
@@ -242,7 +298,10 @@ class DockWorkspace:
             panel_visibility='window.nimWorkspace.visibility($event)')
 
     def plot(self, name,**events):
+        if name=='band':events.update(display_mode_bar=False,scroll_zoom=False)
         after_plot=('window.nimSwaxsTools.fitCurveLegend(trame.refs.curvePlot?.$el)' if name=='curve' else f'window.nimPreferences.fitPlotDecorations(trame.refs.{name}Plot?.$el)')
+        if name=='band':after_plot='window.nimSwaxsTools.mapRendered(trame.refs.bandPlot?.$el)'
+        if name=='tomo':after_plot='window.nimTomography?.ray()'
         figure = plotly.Figure(ref=f'{name}Plot',after_plot=after_plot,classes='plot',v_show=('has_sample',),style='width:100%;height:100%',display_logo=False,mode_bar_buttons_to_remove=("['toImage']",),responsive=True,**events)
         figure.layout = (f"window.nimPreferences.plotLayout({figure.key}.layout, ui_theme, ui_text_scale, ui_plot_scale)",)
         figure.data = (f"window.nimPreferences.plotData({figure.key}.data, ui_theme, ui_text_scale, ui_plot_scale)",)

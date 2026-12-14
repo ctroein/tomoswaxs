@@ -8,7 +8,7 @@
   const KEY = 'nim-uct-saxs.preferences.v1';
   const defaults = () => ({version:1, theme:'system', textScale:100, plotScale:100,
                            rotationFps:20, rotationStep:1.5, voxelArrayMib:null, showAxes:false, showBeam:true,
-                           stereoEnabled:false, stereoStrength:2, stereoSwap:false, stereoForeground:'reduce', cropUnits:'voxel', logIq:false, saxsLockX:false, rememberLayout:true, layout:{height:66, width:50}});
+                           stereoEnabled:false, stereoStrength:2, stereoSwap:false, stereoForeground:'reduce', cropUnits:'voxel', logIq:false, rememberLayout:true, layout:{height:66, width:50}});
   const clamp = (n, low, high, fallback) =>
     typeof n === 'number' && Number.isFinite(n) ? Math.min(high, Math.max(low,n)) : fallback;
   function normalise(raw) {
@@ -29,7 +29,6 @@
     if(['reduce','clip'].includes(raw.stereoForeground))result.stereoForeground=raw.stereoForeground;
     if(['voxel','um'].includes(raw.cropUnits))result.cropUnits=raw.cropUnits;
     result.logIq = raw.logIq === true;
-    result.saxsLockX = raw.saxsLockX === true;
     if (result.rememberLayout) {
       if (validLayout(raw.layout)) result.layout = JSON.parse(JSON.stringify(raw.layout));
       else {
@@ -69,13 +68,16 @@
     const shape=String(encoded.shape).split(',').map(Number);
     const Type={f8:Float64Array,f4:Float32Array,i4:Int32Array,u4:Uint32Array,
       i2:Int16Array,u2:Uint16Array,i1:Int8Array,u1:Uint8Array}[encoded.dtype];
-    if (!Type || shape.length!==2 || !shape.every(n=>Number.isInteger(n) && n>=0)) return encoded;
+    if (!Type || ![2,3].includes(shape.length) || !shape.every(n=>Number.isInteger(n) && n>=0)) return encoded;
     // The bundled heatmap hover code requires ordinary nested arrays.
     // Adapt once in the browser while retaining binary NumPy transport.
     const bytes=Uint8Array.from(atob(encoded.bdata),c=>c.charCodeAt(0));
-    if (bytes.byteLength!==shape[0]*shape[1]*Type.BYTES_PER_ELEMENT) return encoded;
+    if (bytes.byteLength!==shape.reduce((a,b)=>a*b,1)*Type.BYTES_PER_ELEMENT) return encoded;
     const flat=new Type(bytes.buffer);
-    const rows=Array.from({length:shape[0]},(_,i)=>Array.from(flat.subarray(i*shape[1],(i+1)*shape[1])));
+    const width=shape[1]*(shape[2] || 1);
+    const rows=Array.from({length:shape[0]},(_,i)=>shape.length===2
+      ? Array.from(flat.subarray(i*width,(i+1)*width))
+      : Array.from({length:shape[1]},(_,j)=>Array.from(flat.subarray(i*width+j*shape[2],i*width+(j+1)*shape[2]))));
     hoverArrays.set(encoded,{bdata:encoded.bdata,dtype:encoded.dtype,shape:encoded.shape,rows});
     return rows;
   }
@@ -93,17 +95,18 @@
       legend:{...layout.legend,font:font(layout.legend?.font,'legend'),
         grouptitlefont:font(layout.legend?.grouptitlefont,'legend'),
         title:{...layout.legend?.title,font:font(layout.legend?.title?.font,'legend')}},
-      hoverlabel:{...layout.hoverlabel,font:font(layout.hoverlabel?.font,'hover')},
+      hoverlabel:{...layout.hoverlabel,bgcolor:p.bg,bordercolor:p.grid,font:font(layout.hoverlabel?.font,'hover')},
       annotations:(layout.annotations ?? []).map(annotation=>({...annotation,
         font:{...font(annotation.font,'annotation'),color:annotation.font?.color ?? p.fg},
-        ...(annotation.hoverlabel ? {hoverlabel:{...annotation.hoverlabel,font:font(annotation.hoverlabel.font,'hover')}} : {})})),
+        ...(annotation.hoverlabel ? {hoverlabel:{...annotation.hoverlabel,bgcolor:p.bg,bordercolor:p.grid,font:font(annotation.hoverlabel.font,'hover')}} : {})})),
+      ...Object.fromEntries(Object.entries(layout || {}).filter(([key])=>/^[xy]axis[0-9]+$/.test(key)).map(([key,value])=>[key,axis(value)])),
       xaxis:axis(layout?.xaxis), yaxis:axis(layout?.yaxis)};
   }
   function plotData(data,theme,scale,plotScale=100) {
     const p = palette(theme), sizes=plotFonts(scale,plotScale);
     const font=(original,role)=>({...original,color:p.fg,size:sizes[role]});
     return data.map(trace => {
-      const styled={...trace,hoverlabel:{...trace.hoverlabel,font:font(trace.hoverlabel?.font,'hover')},
+      const styled={...trace,hoverlabel:{...trace.hoverlabel,bgcolor:p.bg,bordercolor:p.grid,font:font(trace.hoverlabel?.font,'hover')},
         textfont:{...font(trace.textfont,'body'),color:trace.textfont?.color ?? p.fg},
         ...(trace.legendgrouptitle ? {legendgrouptitle:{...trace.legendgrouptitle,font:font(trace.legendgrouptitle.font,'legend')}} : {})};
       return trace.type === 'scatter'
@@ -157,7 +160,7 @@
   const state = window.trame.state;
   const initialArrayLimit=Number(state.get('volume_preview_mib'));
   let dialog, saveTimer = null, applyingViewPreferences=false;
-  const viewPreferences={showBeam:'beam_visible',stereoEnabled:'draft_stereo_enabled',stereoStrength:'draft_stereo_strength',stereoSwap:'draft_stereo_swap',stereoForeground:'draft_stereo_foreground',cropUnits:'crop_units',logIq:'log_iq',saxsLockX:'saxs_lock_x'};
+  const viewPreferences={showBeam:'beam_visible',stereoEnabled:'draft_stereo_enabled',stereoStrength:'draft_stereo_strength',stereoSwap:'draft_stereo_swap',stereoForeground:'draft_stereo_foreground',cropUnits:'crop_units',logIq:'log_iq'};
 
   function updateNotice() {
     if (dialog) dialog.querySelector('[data-storage-notice]').textContent = unavailable

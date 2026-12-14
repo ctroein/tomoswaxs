@@ -70,7 +70,7 @@ class DemoChecks(unittest.TestCase):
 
     def test_pose_changes_leave_scattering_empty_until_loaded(self):
         app=self.app
-        app.receive_pose(dict(beam_x=-400,beam_y=200,angle=60),True)
+        app.receive_pose(dict(stage_x_um=-400,stage_y_um=200,angle=60),True)
         self.assertEqual(app.signal[2].size,0)
         self.assertEqual(app.curve_figure.layout.annotations[0].text,'No SWAXS data loaded')
         np.testing.assert_allclose(np.array([app.sample.GetMatrix().GetElement(i,j)
@@ -165,8 +165,8 @@ class DemoChecks(unittest.TestCase):
         x,y,_ = app.renderer.GetDisplayPoint()
         width,height = app.window.GetSize()
         app.drag_beam(x/width,1-y/height,1)
-        self.assertAlmostEqual(float(app.state.beam_x),target[0]*1000,places=1)
-        self.assertAlmostEqual(float(app.state.beam_y),target[1]*1000,places=1)
+        self.assertAlmostEqual(float(app.state.stage_x_um),-target[0]*1000,places=1)
+        self.assertAlmostEqual(float(app.state.stage_y_um),-target[1]*1000,places=1)
 
     def test_drag_defers_scattering_until_release(self):
         app = self.app
@@ -208,14 +208,14 @@ class DemoChecks(unittest.TestCase):
         app.receive_beam_position(x/width,1-y/height,False,True)
         app.receive_beam_position(x/width,1-y/height,True,True)
         self.assertFalse(app.dragging_beam)
-        self.assertAlmostEqual(float(app.state.beam_x),200,places=1)
-        self.assertAlmostEqual(float(app.state.beam_y),100,places=1)
+        self.assertAlmostEqual(float(app.state.stage_x_um),-200,places=1)
+        self.assertAlmostEqual(float(app.state.stage_y_um),-100,places=1)
 
     def test_coordinated_pose_wraps_and_finalises(self):
         app = self.app
-        app.receive_pose({'beam_x':300,'beam_y':-200,'angle':185},False)
+        app.receive_pose({'stage_x_um':300,'stage_y_um':-200,'angle':185},False)
         self.assertEqual(app.state.angle,-175)
-        np.testing.assert_allclose(app.beam.GetPosition(),[.3,-.2,0])
+        np.testing.assert_allclose(app.beam.GetPosition(),[0,0,0])
         before = app.signal[2].copy()
         app.receive_pose({'angle':-185},False)
         self.assertEqual(app.state.angle,175)
@@ -223,20 +223,20 @@ class DemoChecks(unittest.TestCase):
         app.receive_pose({},True)
         self.assertFalse(app.dragging_controls)
         self.assertEqual(app.signal[2].size,0)
-        app.receive_pose({'beam_x':800,'angle':float('nan')},True)
-        self.assertEqual(app.state.beam_x,300,'Reject invalid batches atomically')
+        app.receive_pose({'stage_x_um':800,'angle':float('nan')},True)
+        self.assertEqual(app.state.stage_x_um,300,'Reject invalid batches atomically')
 
     def test_invalid_input_keeps_last_valid_scene(self):
         app = self.app
         app.update_scene()
         before = app.beam.GetPosition()
         with app.state:
-            app.state.beam_x = ''
+            app.state.stage_x_um = ''
         app.update_scene()
         self.assertEqual(app.beam.GetPosition(),before)
         self.assertIn('Enter a number',app.state.status)
         with app.state:
-            app.state.beam_x = 250
+            app.state.stage_x_um = 250
         app.update_scene()
 
     def test_zoom_out_limits_wheel_drag_and_parallel_views(self):

@@ -12,6 +12,16 @@ ONE='/entry/default/data1d/orig/'
 TWO='/entry/default/data2d/orig/'
 
 
+def clamp_q_band(low,high,minimum,maximum):
+    """Accept out-of-range requests as the available part of the q band."""
+    low,high=float(low),float(high)
+    if not np.isfinite([low,high]).all():raise ValueError('Enter finite q limits.')
+    low,high=float(np.clip(low,minimum,maximum)),float(np.clip(high,minimum,maximum))
+    if low>=high:
+        raise ValueError(f'The lower q limit must be below the upper limit (available range {minimum:g} to {maximum:g}).')
+    return low,high
+
+
 def text(value):
     if isinstance(value,np.ndarray) and value.size==1:
         value=value.reshape(-1)[0]
@@ -97,6 +107,13 @@ class IntegratedScan:
         self.name=self.path.name.removesuffix('_eiger_integrated.h5')
         self._cache=OrderedDict()
         self._norm2=None
+
+    @property
+    def covered_q_min(self):
+        covered=self.q[self.norm1>0]
+        if not covered.size:
+            raise ValueError('This scan has no q bins with positive normalization coverage.')
+        return float(covered.min())
 
     def clear_cache(self):
         self._cache.clear()

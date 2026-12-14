@@ -2,6 +2,49 @@
 
 TomoSWAXS lets you explore a sample’s 3D CT image alongside its SWAXS measurements.
 
+The interface reopens the last project used in this browser when it is available.
+Recent projects appear in the Project menu. Closing a project clears automatic
+reopening while keeping it in the recent list. If a project is unavailable, the
+interface shows the error so you can choose another project.
+A **sample** brings those datasets together. A **project** groups samples and
+remembers how you were viewing each one.
+
+This guide covers the web interface. For installation and starting the
+application, see the [installation guide](installation.md).
+
+## Begin with a project
+
+The welcome screen offers **New project…**, **Open project…** and recent projects.
+A project groups your samples and saves their viewing settings. In an empty
+project, choose **Open sample…** to add the first sample.
+
+If a sample is already open, you can begin [exploring it](#explore-the-sample).
+To return to saved work, choose **Project → Open project** and select the project
+directory or its `project.json` file. The **Sample** menu lists its samples, with the current sample checked.
+Its name is also shown beside the menu.
+
+For new work, create a project through **Project → New project**, choosing a
+folder and entering a project name. The name is independent of the folder name.
+Then use **Sample → Open sample…** to add your CT image. Supported inputs
+are OME-Zarr images, HDF5 volumes and [3D TIFF files](#open-and-import-ct-volumes). Scattering
+measurements are attached [separately](#browse-measured-swaxs).
+
+To rename an existing project or sample, edit **Name** in its settings and press
+**Rename**. Closing the dialog discards unconfirmed name edits. Recent projects
+use the saved project name.
+
+The file chooser shows files on the computer running TomoSWAXS. When you access
+a remotely hosted application, your data must be accessible on that computer.
+The chooser retains symlink paths while you navigate. **Filter** lists names and
+patterns together, such as **Projects (project.json)** or **TIFF (*.tif, *.tiff)**.
+Opening a project, CT image or SWAXS scan selects the corresponding filter.
+Choose **All files (*)** to show other files, or **Custom pattern…** to enter a
+pattern such as `recon*`. Separate multiple custom patterns with semicolons.
+Directories remain visible for navigation.
+
+
+## Explore the sample
+
 The **Scene** menu selects one of three levels. **Sample**, the default,
 shows the CT sample and its measured beam. **Sample surroundings** adds nearby detectors,
 a short tube section and a schematic motor stack. **Endstation** shows the
@@ -15,44 +58,6 @@ For installations using the downloadable model, the first equipment view fetches
 it on the computer running TomoSWAXS. A progress dialog offers **Cancel**, or
 **Retry** if the download fails. The installed model is reused on later runs.
 **Saved views → Default camera** returns to a view fitted to the CT sample.
-
-The interface reopens the last project used in this browser when it is available.
-Recent projects appear in the Project menu. Closing a project clears automatic
-reopening while keeping it in the recent list. If a project is unavailable, the
-interface shows the error so you can choose another project or sample.
-A **sample** brings those datasets together. A **project** groups samples and
-remembers how you were viewing each one.
-
-This guide covers the web interface. For installation and starting the
-application, see the [installation guide](installation.md).
-
-## Begin with a sample
-
-If a sample is already open, you can begin [exploring it](#explore-the-sample).
-To return to saved work, choose **Project → Open project** and select the project
-directory or its `project.json` file. The **Sample** menu lists its samples, with the current sample checked.
-Its name is also shown beside the menu.
-
-For new work, create a project through **Project → New project**, choosing a
-folder and entering a project name. The name is independent of the folder name.
-Then use **Sample → Open sample…** to add your CT image. Supported inputs
-are OME-Zarr images, HDF5 volumes and [3D TIFF files](#open-and-import-ct-volumes). Scattering
-measurements are attached [separately](#browse-measured-swaxs).
-
-The file chooser shows files on the computer running TomoSWAXS. When you access
-a remotely hosted application, your data must be accessible on that computer.
-The chooser retains symlink paths while you navigate. **Filter** lists names and
-patterns together, such as **Projects (project.json)** or **TIFF (*.tif, *.tiff)**.
-Opening a project, CT image or SWAXS scan selects the corresponding filter.
-Choose **All files (*)** to show other files, or **Custom pattern…** to enter a
-pattern such as `recon*`. Separate multiple custom patterns with semicolons.
-Directories remain visible for navigation.
-
-You can also open a sample without a project for temporary inspection. A project
-is needed to retain sample settings and saved views between sessions. To keep
-work begun this way, choose **Project → New project → Include current sample**.
-
-## Explore the sample
 
 The **µCT volume** panel shows the sample, with a beam when SWAXS data are attached.
 Click and drag to turn the view, scroll to zoom, and hold Shift while dragging
@@ -89,12 +94,12 @@ same button pauses it. The adjustments button beside it sets the update
 frequency and angular step, and shows the resulting time per revolution.
 
 Choose the beam position and sample rotation in **SWAXS measurements** to browse
-the acquired data. The lock button beside X keeps the approximate X coordinate
-as rotation changes, selecting the nearest acquired position at each angle.
-With the lock off, rotation changes keep the measurement index.
-You can also hold **Alt+Shift** and drag with the left mouse
-button in the volume to position the beam. Its colour fades from light at the
-origin to dark downstream.
+the acquired data. The X chooser selects specimen-relative or motor coordinates in µm. **Scan / Y** identifies the acquired motor Y setting.
+Changing rotation keeps the same X measurement column.
+The beam stays fixed in the laboratory while the sample stage translates and rotates.
+You can also hold **Alt+Shift** and drag with the left mouse button in the volume
+to bring a sample position into the beam. The plots select the nearest acquired
+measurement. The beam colour fades from light at the origin to dark downstream.
 
 In **SWAXS measurements**, **Show beam** controls beam visibility. This choice is remembered in the browser.
 **Beam size → Radius (µm)** sets the displayed beam’s horizontal and vertical
@@ -126,21 +131,36 @@ its axis ranges.
 The pin icon in the **SWAXS 1D** tab header keeps the displayed I(q) curve for
 comparison as you browse other measurements. **Curves** opens visibility and
 removal controls, including a checkbox for the current curve and **Show legend**.
-These visibility choices also apply to exported plots. Pin labels use registered
-X/Y and rotation, matching the measurement controls. The Curves table gives
+These visibility choices also apply to exported plots. Pin labels identify acquired motor
+X/Y and rotation; the X value is labelled swaxs_x. The Curves table gives
 coordinates with up to four decimal places; hover a row for its source and motor readings.
 The legend moves beside the axes in a low, wide panel and above them in a taller
 panel, allowing for the label widths and chosen plot font size.
 Pins are kept for the current session and cleared when another sample is opened.
 
-Open **View → Tabs → SWAXS q-band map** to show band intensity against motor X
+Open **View → Tabs → SWAXS q-band map** to show band intensity against X
 and scan rotation for the selected **Scan / Y**. Enter the q range above the map;
 the shaded band in SWAXS 1D shows that same range. Map colours represent
 ∫ I(q) dq from the stored curves. Missing q intervals are excluded; hover shows
 the fraction of the band with data. Blank cells have no covered interval.
 Click a map cell to select its measurement in both SWAXS plots and the 3D view.
-The outlined marker follows the current measurement. Map coordinates are the
-nominal acquisition motor coordinates; the CT registration is applied in the 3D view.
+The outlined marker follows the current measurement. The X selector offers
+**relative to sample**, the beam's sideways offset from the specimen-centre
+reference, and **swaxs_x**, the nominal acquisition motor setting. The relative scale accounts for that reference's motion during rotation.
+The q spinboxes step by 0.01. The lower limit is the first q bin with positive
+normalization coverage in the selected scan. Entered limits outside the available
+range are clipped to that range. Display precision follows
+the q spacing in the data.
+
+Choose **SWAXS**, **CT** or **Both** to compare the q-band map with CT projections.
+CT shows the raw CT intensity integrated along each acquired beam path, using a
+coarse full-volume overview and the sample’s registration. The zoom button limits X to the interval covered by both datasets at every
+angle. Press it again to return to the full range; it works in all three modes.
+Both combines green SWAXS with
+magenta CT; bright overlap tends towards white. Each channel uses a separate
+intensity range held constant across the map. Grey checkerboard cells mark missing data.
+Hover shows both scalar values, and clicking selects the acquired measurement.
+The q-band controls are disabled while displaying CT alone.
 
 The plots remain empty until scattering data are attached. **Sample → Sample settings**
 identifies the current data sources.
@@ -162,49 +182,93 @@ reader supports integrated data from ForMAX X/rotation mesh scans.
 The **SWAXS measurements** panel is below **Crop and resolution** on the right. Select a
 scan under **Scan / Y**, then choose X and rotation with the list spinboxes or
 sliders. The up/down arrow keys and the small arrows on the right of each field
-step between acquired values. Typed
+step between acquired values. X defaults to **relative to sample**;
+its chooser also offers **swaxs_x**. Changing the scale
+preserves the selected measurement. In the relative scale, changing rotation
+selects the acquired path nearest the last requested X. The target is retained
+when it falls outside the scanned range. In the motor scale, rotation keeps the
+acquired X column. In the relative scale,
+a typed X selects the nearest acquired path; entering zero selects the path
+nearest the chosen origin.
+Typed
 values are accepted only when present in the selected scan. Both plots follow
 the selection. **Measurement details** contains the original motor readbacks.
 
-The fields show the beam position and sample angle in the CT viewer’s coordinates.
-Selecting a measurement moves the beam and rotates the sample.
+Selecting a measurement translates the sample assembly to its acquired position
+and rotates it about the stage’s Y axis. The beam stays aligned with the
+beamline equipment.
 **Measurement details** flags discrepant rotation readbacks. Y may come from a
 start-of-scan snapshot, as indicated there.
 
+### Compare a SWAXS reconstruction with CT
+
+Open **View → Tabs → SWAXS tomography**. It reconstructs a scattering-strength
+cross-section from the X/rotation scan selected under **Scan / Y**. Changing
+**q band** selects which scattering contributes to the image. Start with a
+low-q band when comparing the sample shape; different bands can emphasize
+different internal structures.
+
+Choose **SWAXS**, **CT** or **Overlay**. The CT view shows the registered full
+section at the selected Y and uses the main Colour mapping values. In Overlay,
+CT is cyan over the scattering image. Both images share physical coordinates
+and scale. The displayed beam path follows the selected X and rotation.
+The panel's **Show beam** checkbox controls that overlay; the arrow near its
+incoming end indicates beam travel. The reconstruction remains in sample
+coordinates while the path turns.
+
+This scalar reconstruction is useful for checking registration. Orientation-
+dependent scattering and background can change its contrast and outline.
+Reconstruction runs in the background when q limits or the selected Y change;
+changing X or rotation updates the beam path. The q limits and display choice
+are saved with the sample. The panel supports the shared image export and
+pop-out controls.
+
 ### Relate measurements to the CT image
 
-**CT registration** saves the coordinate model with the sample. When a CT
-motor reference accompanies the scans, **ForMAX motor stack** is the starting
-model. It treats tomo_ry and swaxs_y as sharing the vertical direction. The
-alignment stages tomo_xf/tomo_zf rotate with tomo_ry: tomo_zf contributes
-horizontally at 0°/180°, and tomo_xf at 90°/270°.
+**CT registration** stores the relationship between the CT and acquired
+measurements with the sample. **swaxs_x** shows the absolute acquisition motor
+setting, rather than a coordinate inside the CT. Measurement details contains
+recorded motor readbacks.
 
-The table gives each motor's CT reference position in mm and signed factors
-mapping motor differences into beam coordinates. Positive factors increase the
-beam coordinate; negative factors reverse that direction. For the two rotating
-fine stages, the X factor is their transverse amplitude; their Y contribution
-is zero. swaxs_x uses the acquired nominal grid, swaxs_y uses recorded positions
-or its scan snapshot, and other motors use snapshots.
+Hover over a registration control for its source: **File**, **Estimated** or
+**Supplied**. File sources include the filename and data path. Edited controls
+also show their original value. **Restore originals**
+restores the recorded starting values for the whole registration, including the
+input-axis assignment. These originals are saved with the sample.
 
-**Trajectory correction (µm)** gives X and Z coefficients for the angular
-beam-position correction. It adds X × cos(angle) + Z × sin(angle) to beam X
-in the centred CT frame. The CT rotates about its central Y axis, after
-**Sample Y from image** aligns the image. The trajectory correction,
-**CT offset** and **Beam-centre shift** are separate registration parameters.
+Choose **Adjust registration…** to estimate a shared X offset and rotation-axis
+X/Z adjustment from the CT and measured SWAXS profiles. Select the scans and a q
+range to compare. **Smoothing σ** sets the physical comparison scale; **Search ±**
+limits changes from the current values. Y and relative orientation remain fixed
+in this adjustment. For a scan with too little angular coverage to locate the
+axis, select the beam X offset alone.
 
-**Rotation direction** and **Rotation offset** relate the motor angle to the
-CT orientation. The mechanical fine-stage projection uses the original motor
-angle.
+**Estimate** produces a proposal for review. The dialog shows current/proposed
+values, comparison overlays and profile correlations. The overlays share the X
+interval covered by CT and SWAXS at every angle. Held-out scores use
+alternate angles omitted from fitting. Choose the preview scan to
+inspect the agreement. **Apply proposal** accepts the result; **Close** leaves
+the current registration in place. Applied estimates and their settings are
+saved with the sample, and **Restore originals** remains available.
 
-**Motor differences from CT reference** maps each motor displacement to X and Y
-using constant factors. It supports simpler stage arrangements with fixed motor
-directions. **ForMAX motor stack** also accounts for the fine stages rotating
-with the sample. **Manual scan origin** supports direct coordinate mapping. Custom
-registrations are retained. Parameters persist with the sample when scans are changed.
+The common sample coordinates follow the CT, with Y along the rotation axis.
+**Rotation axis in CT** specifies that axis's X/Z location in the centred,
+axis-assigned CT image, in µm. **Sample → stage at motor zero** and the reflection
+setting describe the CT's orientation relative to the acquisition stages.
+**Sample Y from image** corrects the stored image-axis assignment.
+**Specimen centre in CT** is the fixed estimated centre used for sample-relative
+X. It is saved with the sample. Camera orbit follows the crop/slab centre;
+cropping and camera movement leave the specimen-centre reference unchanged.
 
-Scattering may exist at only a few Y levels. Choose an acquired level under
-**Scan / Y**. The project remembers the attached scans, selected measurement and
-registration.
+**ForMAX motor stack** uses motor differences from the CT reference, the camera
+beam-centre shift and the beam reference correction. Fine-stage differences
+rotate with the sample. **Motor differences from CT reference** uses constant
+transverse factors; **Manual scan origin** supplies an explicit motor reference.
+The reference correction adjusts where the beam crosses the stage coordinate
+system. A registration notice identifies unresolved alignment.
+
+The SWAXS tomography and its CT overlay share sample coordinates. In equipment
+views, the sample is placed within the laboratory and the beam remains fixed.
 
 ## See detail in a large image
 
@@ -294,8 +358,7 @@ The reader expects ZYX array order and physical X/Y/Z pixel sizes in its metadat
 converted to an OME-Zarr image; the import dialog asks where to save it. Within a
 project, the destination defaults to its data folder. For an external destination,
 use the folder button to choose the directory and edit the destination name as
-needed. For standalone inspection,
-you can create a project or choose an external destination. Conversion preserves
+needed. Conversion preserves
 the source file and produces an image you can reopen without converting again.
 Progress identifies the resolution level being written and the total number of
 levels. The first is full resolution; subsequent levels are progressively coarser.
@@ -391,9 +454,7 @@ CT/SWAXS placement; that is distinct from the original CT voxel file.
 The default voxel array size limit is 256 MiB. A saved browser preference or
 `--preview-mib` can override it.
 
-Standalone inspection keeps viewing adjustments temporarily. The explicit pixel
-size edit described above still changes the imported dataset. Some future
-analysis tools will require an active project.
+Project samples retain their viewing adjustments. Pixel-size edits change the imported dataset as described above.
 
 ## Arrange the interface
 
@@ -421,8 +482,7 @@ and is enabled by default. Changes to the limit in Crop and resolution are
 remembered too.
 The size sliders apply changes when released. Plot font size is a percentage of
 interface text size; 100% uses matching sizes.
-These preferences are saved in the browser, along with crop units, Log I and
-the SWAXS X-position lock. A remembered layout restores detached
+These preferences are saved in the browser, along with crop units and Log I. A remembered layout restores detached
 panels inside the main window when the page is reloaded.
 
 ### Transparent margins in Automatic

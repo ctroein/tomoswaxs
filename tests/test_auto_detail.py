@@ -228,7 +228,7 @@ class AutoDetailChecks(unittest.TestCase):
             self.assertLess(app.loaded_volume.level,2)
             self.assertLessEqual(app.volume.nbytes,2*1024**2)
             self.assertEqual(app.capture_view()['camera'],before['camera'])
-            for key in ('contrast_low','contrast_high','beam_x','beam_y','angle'):
+            for key in ('contrast_low','contrast_high','stage_x_um','stage_y_um','angle'):
                 self.assertEqual(app.capture_view()[key],before[key])
             self.assertIs(app.signal,signal)
             camera.Azimuth(90);app.detail_refresh()

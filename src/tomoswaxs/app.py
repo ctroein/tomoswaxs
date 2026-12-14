@@ -1,6 +1,6 @@
 """TomoSWAXS: CT volume visualization with measured SWAXS data."""
 from pathlib import Path
-from .sources import is_http_url, source_location, source_name
+from .sources import is_http_url, source_location, source_name, source_stem
 from dataclasses import replace
 import math
 import re
@@ -14,7 +14,7 @@ from vtk.util.numpy_support import numpy_to_vtk
 from trame.app import get_server
 from .project_info import NAME
 from .volume.source import DEFAULT_PREVIEW_MIB, VolumeSource, import_tiff, tiff_spacing, is_ome_zarr, directory_entries, import_pixel_size, replace_import_pixel_size, spacing_xyz, hdf5_volumes, hdf5_spacing, hdf5_axes
-from .projects import legacy_axis, VIEW_FIELDS
+from .projects import Project, legacy_axis, VIEW_FIELDS
 from .project_workflow import ProjectWorkflow
 from .ui import ApplicationUI
 from .saved_views import SavedViews
@@ -39,24 +39,26 @@ def colour_mapping_step(high, low=0.):
 
 
 class Demo(ImageExports, BeamlineDownloads, BeamlineContext, CameraControls, SaxsWorkflow, VolumeViewing, SavedViews, ApplicationUI, ProjectWorkflow):
-    def __init__(self, server=None, volume=None, data_directory=None, preview_mib=DEFAULT_PREVIEW_MIB, restore_project=True, render_device='auto',beamline_model=None):
+    def __init__(self, server=None, volume=None, data_directory=None, preview_mib=DEFAULT_PREVIEW_MIB, restore_project=True, render_device='auto',beamline_model=None,project=None):
+        if volume is not None and project is None:
+            raise ValueError('Opening a sample requires a project.')
         self._beamline_model_path=beamline_model
         self.render_device=device_option(render_device)
         self.server = server or get_server(client_type='vue3')
         self.state = self.server.state
         self.state.trame__title = NAME
         self.server.enable_module(dict(serve={'nim-assets': str(Path(__file__).parent/'assets')},
-                                       styles=[f"/nim-assets/app.css?v={Path(__file__).parent.joinpath('assets/app.css').stat().st_mtime_ns}"], scripts=[f"/nim-assets/{name}?v={Path(__file__).parent.joinpath('assets',name).stat().st_mtime_ns}" for name in ('array-limit.js','updates.js','stereo.js','beam.js','workspace.js','preferences.js','coordinates.js','crop.js','saxs.js','swaxs-tools.js','image-export.js','projects.js')]))
+                                       styles=[f"/nim-assets/app.css?v={Path(__file__).parent.joinpath('assets/app.css').stat().st_mtime_ns}"], scripts=[f"/nim-assets/{name}?v={Path(__file__).parent.joinpath('assets',name).stat().st_mtime_ns}" for name in ('array-limit.js','updates.js','stereo.js','beam.js','workspace.js','preferences.js','coordinates.js','crop.js','saxs.js','swaxs-tools.js','tomography.js','image-export.js','projects.js')]))
         self.volume, self.spacing, self.origin = np.zeros((2,2,2),dtype=np.uint16), .02, np.full(3,-.01)
         self.volume_source = None
         self.contrast = (0., 65535.)
         self.beam_limit_um = 1600
         self.beam_length = 2.7
-        self.state.update(beam_x=250., beam_y=0., radius_x=60., radius_y=40.,
-                          angle=0., beam_visible=True, rotation_axis='y', sample_settings_notice='',
+        self.state.update(stage_x_um=0., stage_y_um=0., radius_x=60., radius_y=40.,
+                          angle=0., sample_axis_x_um=0.,sample_axis_z_um=0.,sample_centre_x_um=0.,sample_centre_z_um=0.,beam_visible=True, rotation_axis='y', sample_settings_notice='',
                           sample_pixel_size_editable=False,sample_voxel_x=1.,sample_voxel_y=1.,sample_voxel_z=1.,sample_voxel_linked=True, opacity=.55, workspace_ready=False, workspace_tabs=[], workspace_detached=[], workspace_busy=[], workspace_error='',
                           status='Ready',render_reinitialising=False,render_reinitialise_error='', log_iq=False, show_about=False, show_sample_settings=False, ui_theme='dark', ui_text_scale=100,ui_plot_scale=100,
-                          draft_x=250., draft_y=0., draft_angle=0., rotation_playing=False, rotation_fps=20,rotation_step=1.5,rotation_settings_open=False,
+                          draft_x=0., draft_y=0., draft_angle=0., rotation_playing=False, rotation_fps=20,rotation_step=1.5,rotation_settings_open=False,
                           beam_limit_um=1600, contrast_low=0., contrast_high=65535., contrast_step=colour_mapping_step(65535.),
                           data_notice='',
                           volume_summary='No sample open', show_volume_picker=False,
@@ -66,7 +68,8 @@ class Demo(ImageExports, BeamlineDownloads, BeamlineContext, CameraControls, Sax
                           volume_destination='', volume_prepared_path='', volume_preview_mib=preview_mib, volume_progress='',
                           volume_error='', volume_loading=False,volume_name_filter='*',volume_hdf5_datasets=[],volume_hdf5_dataset='',volume_hdf5_axes='zyx')
         self.init_projects()
-        self._restore_project_pending=bool(restore_project and volume is None)
+        self.project=project
+        self._restore_project_pending=bool(restore_project and project is None)
         self.state.restore_project_allowed=self._restore_project_pending
         self.init_saxs()
         self.init_image_exports()
@@ -74,6 +77,8 @@ class Demo(ImageExports, BeamlineDownloads, BeamlineContext, CameraControls, Sax
         self.init_camera_controls()
         self.init_volume_viewing()
         if volume is not None:
+            self.active_sample_id=project.add_sample(volume.path,source_stem(volume.path),legacy_axis(volume.path))
+            project.change(active_sample_id=self.active_sample_id)
             self.set_volume_data(volume)
             self.state.update(has_sample=True,has_volume=True)
         self.sync_project()
@@ -88,7 +93,7 @@ class Demo(ImageExports, BeamlineDownloads, BeamlineContext, CameraControls, Sax
         self.server.controller.trigger('nim_axes_visibility')(self.set_axes_visibility)
         self.build_scene()
         self.build_ui()
-        self.state.change('beam_x', 'beam_y', 'radius_x', 'radius_y', 'angle', 'opacity')(self.update_scene)
+        self.state.change('stage_x_um', 'stage_y_um', 'radius_x', 'radius_y', 'angle', 'opacity')(self.update_scene)
         self.state.change('log_iq')(self.update_plots)
         self.state.change('contrast_low', 'contrast_high')(self.update_scene)
         self.state.change('beam_visible')(self.beam_visibility_changed)
@@ -150,7 +155,7 @@ class Demo(ImageExports, BeamlineDownloads, BeamlineContext, CameraControls, Sax
         preview = ' × '.join(map(str,self.volume.shape[::-1]))
         spacing = ' × '.join(f'{value*1000:g}' for value in volume.spacing)
         source_spacing = ' × '.join(f'{value*1000:g}' for value in volume.source.spacing)
-        self.state.update(beam_limit_um=self.beam_limit_um, beam_x=float(centre[0]*1000), beam_y=float(centre[1]*1000), angle=0.,
+        self.state.update(beam_limit_um=self.beam_limit_um, stage_x_um=float(centre[0]*1000), stage_y_um=float(centre[1]*1000), angle=0.,
                           rotation_axis=legacy_axis(volume.path) if rotation_axis is None else rotation_axis, sample_settings_notice='',
                           contrast_low=self.contrast[0], contrast_high=self.contrast[1],
                           contrast_step=colour_mapping_step(self.contrast[1],self.contrast[0]),
@@ -183,7 +188,7 @@ class Demo(ImageExports, BeamlineDownloads, BeamlineContext, CameraControls, Sax
                 self.set_volume_data(volume,rotation_axis=self.state.rotation_axis)
                 for key,value in view.items():
                     if key in VIEW_FIELDS:
-                        if key in ('beam_x','beam_y'):
+                        if key in ('stage_x_um','stage_y_um'):
                             value = float(np.clip(value,-self.beam_limit_um,self.beam_limit_um))
                         self.state[key] = value
                 self.set_image_data()
@@ -204,6 +209,10 @@ class Demo(ImageExports, BeamlineDownloads, BeamlineContext, CameraControls, Sax
         if visible:
             return
         success = not self.state.sample_pixel_size_editable or self.apply_import_pixel_size()
+        if success:
+            self.state.sample_name_draft=(self.project.sample(self.active_sample_id)['name']
+                if self.project and self.active_sample_id else '')
+            self.state.sample_settings_notice=''
         self.server.clear_state_client_cache('show_sample_settings')
         self.state.show_sample_settings = not success
         self.state.dirty('show_sample_settings')
@@ -220,6 +229,7 @@ class Demo(ImageExports, BeamlineDownloads, BeamlineContext, CameraControls, Sax
             self.state.sample_settings_notice = 'Choose image axis X, Y or Z.'
             return
         self.state.sample_settings_notice = ''
+        self.publish_registration_tags()
         self.update_scene()
 
     def volume_selection_changed(self, **_):
@@ -228,7 +238,7 @@ class Demo(ImageExports, BeamlineDownloads, BeamlineContext, CameraControls, Sax
         self.state.update(volume_voxel_x=1.,volume_voxel_y=1.,volume_voxel_z=1.,volume_voxel_linked=True,
                           volume_destination='',volume_prepared_path='')
         self._import_sample_id = uuid.uuid4().hex
-        self.state.volume_import_mode = 'project' if self.project else 'external'
+        self.state.volume_import_mode = 'project'
         path = Path(self.state.volume_selection)
         self.state.update(volume_hdf5_datasets=[],volume_hdf5_dataset='',volume_hdf5_axes='zyx')
         if path.suffix.lower() in ('.tif','.tiff','.h5','.hdf5') and path.is_file():
@@ -529,7 +539,7 @@ class Demo(ImageExports, BeamlineDownloads, BeamlineContext, CameraControls, Sax
         self.sync_stereo_camera()
 
     def parameters(self):
-        specs = {'beam_x':(-self.beam_limit_um,self.beam_limit_um), 'beam_y':(-self.beam_limit_um,self.beam_limit_um),
+        specs = {'stage_x_um':(-self.beam_limit_um,self.beam_limit_um), 'stage_y_um':(-self.beam_limit_um,self.beam_limit_um),
                  'radius_x':(10,500), 'radius_y':(10,500),
                  'angle':(-180,180), 'opacity':(0.,1.)}
         result = {}
@@ -540,7 +550,7 @@ class Demo(ImageExports, BeamlineDownloads, BeamlineContext, CameraControls, Sax
                 return None
             if not math.isfinite(value) or not lo <= value <= hi:
                 return None
-            result[name] = value/1000 if name in ("beam_x", "beam_y", "radius_x", "radius_y") else value
+            result[name] = value/1000 if name in ("stage_x_um", "stage_y_um", "radius_x", "radius_y") else value
         return result
 
     def sync_beam_geometry(self,parameters=None):
@@ -553,8 +563,7 @@ class Demo(ImageExports, BeamlineDownloads, BeamlineContext, CameraControls, Sax
         if context:
             bounds=self.beamline.bounds
             low=min(low,bounds[4]);high=max(high,bounds[5])
-        nominal=context and not self.state.saxs_available
-        self.beam.SetPosition(0 if nominal else p['beam_x'],0 if nominal else p['beam_y'],(low+high)/2)
+        self.beam.SetPosition(0,0,(low+high)/2)
         self.beam.SetScale(p['radius_x'],p['radius_y'],(high-low)/4.5)
 
     def beam_visibility_changed(self, **_):
@@ -579,6 +588,7 @@ class Demo(ImageExports, BeamlineDownloads, BeamlineContext, CameraControls, Sax
             for column in range(4):
                 matrix.SetElement(row,column,float(transform[row,column]))
         self.sample.SetUserMatrix(matrix)
+        self.sync_stage_geometry()
         self.sync_beam_geometry(p)
         self.update_beam_colors()
         self.update_crop_widget()
@@ -683,7 +693,7 @@ class Demo(ImageExports, BeamlineDownloads, BeamlineContext, CameraControls, Sax
             return
         pose = {}
         for field,value in values.items():
-            if field not in ('beam_x','beam_y','angle'):
+            if field not in ('stage_x_um','stage_y_um','angle'):
                 return
             try:
                 value = float(value)
@@ -713,9 +723,12 @@ class Demo(ImageExports, BeamlineDownloads, BeamlineContext, CameraControls, Sax
             return
         if not shortcut:
             return
+        if not self.dragging_beam:
+            self._beam_drag_origin=((float(self.state.stage_x_um),float(self.state.stage_y_um)) if self._saxs_config else (0.,0.))
         self.dragging_beam = not finished
         self.drag_beam(x, y)
         if finished:
+            del self._beam_drag_origin
             self.update_scene()
 
     def drag_beam(self, x, y, buttons=1):
@@ -733,9 +746,10 @@ class Demo(ImageExports, BeamlineDownloads, BeamlineContext, CameraControls, Sax
             self.state.status = 'Use Beam view to position the beam from this camera angle.'
             return
         point = points[0]-points[0][2]/direction[2]*direction
+        origin=getattr(self,'_beam_drag_origin',(float(self.state.stage_x_um),float(self.state.stage_y_um))) if self._saxs_config else (0.,0.)
         with self.state:
-            self.state.beam_x = round(float(np.clip(point[0],-1.6,1.6))*1000,1)
-            self.state.beam_y = round(float(np.clip(point[1],-1.6,1.6))*1000,1)
+            self.state.stage_x_um = round(float(np.clip(origin[0]-point[0]*1000,-self.beam_limit_um,self.beam_limit_um)),1)
+            self.state.stage_y_um = round(float(np.clip(origin[1]-point[1]*1000,-self.beam_limit_um,self.beam_limit_um)),1)
 
 
 
@@ -744,8 +758,8 @@ def main():
     import sys
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument('--project',type=Path,help='Open a TomoSWAXS project file or directory')
-    parser.add_argument('--volume',help='OME-Zarr directory or HTTP(S) URL')
-    parser.add_argument('--import-tiff',type=Path,help='Import TIFF into OME-Zarr, then open it')
+    parser.add_argument('--volume',help='Add an OME-Zarr directory or HTTP(S) URL to --project')
+    parser.add_argument('--import-tiff',type=Path,help='Import TIFF into OME-Zarr and add to --project, or use --import-only')
     parser.add_argument('--output',type=Path,help='New OME-Zarr import destination')
     parser.add_argument('--import-only',action='store_true',help='Finish after conversion without starting the viewer')
     parser.add_argument('--voxel-size-um',type=float,nargs='+',help='Explicit TIFF voxel spacing: one value or X Y Z, in µm')
@@ -756,6 +770,7 @@ def main():
     args, remaining = parser.parse_known_args()
     if '-h' in remaining or '--help' in remaining:
         parser.print_help()
+        return
     sys.argv[1:] = remaining
     try:
         device_option(args.render_device)
@@ -763,8 +778,9 @@ def main():
             raise ValueError('Voxel array size limit must be at least 1 MiB.')
         if args.import_only and not args.import_tiff:
             raise ValueError('--import-only requires --import-tiff.')
-        if args.project and (args.volume or args.import_tiff):
-            raise ValueError('--project is separate from --volume and --import-tiff.')
+        if (args.volume or args.import_tiff) and not args.project and not args.import_only:
+            raise ValueError('Opening sample data requires --project. Conversion alone can use --import-only.')
+        if args.project:Project.load(args.project)
         path = source_location(args.volume) if args.volume else None
         if args.import_tiff:
             if path is not None or args.output is None:
@@ -775,19 +791,22 @@ def main():
                 return
         if path and not is_http_url(path) and path.suffix.lower() in ('.tif','.tiff'):
             raise ValueError('Import TIFF using --import-tiff FILE --output DESTINATION, or the GUI selector.')
-        volume = VolumeSource(path).preview(args.preview_mib,refine=True) if path else None
     except (OSError, ValueError) as error:
         parser.error(str(error))
     from .beamline.mesh import default_beamline_model
     model=args.beamline_model or default_beamline_model(args.data_dir)
-    app = Demo(volume=volume,data_directory=args.data_dir,preview_mib=args.preview_mib,
+    app = Demo(data_directory=args.data_dir,preview_mib=args.preview_mib,
                restore_project=not (args.project or path),render_device=args.render_device,beamline_model=model)
     from .rendering import renderer_name
     print(f'Graphics: {renderer_name(app.window)} ({app.window.GetClassName()}, {app.render_selection["device"]})',flush=True)
     if args.project:
-        asyncio.run(app.open_project_path(args.project))
+        async def open_startup():
+            await app.open_project_path(args.project,activate=path is None)
+            if app.project and path is not None:await app.load_sample(path,app.project)
+        asyncio.run(open_startup())
         if app.project is None:
             parser.error(app.state.project_error)
+        if path is not None and app.state.volume_error:parser.error(app.state.volume_error)
     app.server.start(host='127.0.0.1')
 
 

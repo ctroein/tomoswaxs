@@ -3,6 +3,8 @@
 TomoSWAXS is a browser-based application for exploring µCT images alongside SWAXS
 measurements, developed with scientists at ForMAX. It supports OME-Zarr CT images,
 TIFF/HDF5 import and integrated scattering data from ForMAX X/rotation mesh scans.
+A linked SWAXS tomography panel compares reconstructed scattering sections with
+the registered CT image.
 
 ![TomoSWAXS showing a µCT sample alongside SWAXS plots](docs/screenshots/01_mainscreen.png)
 

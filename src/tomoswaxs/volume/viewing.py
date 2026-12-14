@@ -82,7 +82,7 @@ class VolumeViewing(AutoDetail):
 
     def publish_crop(self, spec, drafts=True):
         self.sync_crop_axes()
-        self.state.update(crop_origin_um=((self.render_source.origin-self.render_source.spacing/2)*1000).tolist(),
+        self.state.update(crop_origin_um=((self.render_source.origin-self.render_source.spacing/2)*1000-self.crop_axis_origin_image_um()).tolist(),
                           crop_spacing_um=(self.render_source.spacing*1000).tolist())
         self.state.crop_bounds=[list(pair) for pair in spec['crop']]
         for axis,pair,n in zip('xyz',spec['crop'],self.render_source.shape[::-1]):
@@ -94,10 +94,17 @@ class VolumeViewing(AutoDetail):
                 self.state.dirty(key)
         if drafts:self.state.crop_revision+=1
 
+    def crop_axis_origin_image_um(self):
+        mapping=dict(axis_x_um=self.state.sample_axis_x_um or 0.,axis_z_um=self.state.sample_axis_z_um or 0.)
+        return sample_rotation(self.state.rotation_axis).T @ np.array([mapping.get('axis_x_um',0.),0.,mapping.get('axis_z_um',0.)])
+
     def sync_crop_axes(self):
         assignment=self.state.rotation_axis
-        if getattr(self,'_crop_axis_assignment',None)==assignment:return
-        self._crop_axis_assignment=assignment
+        mapping=dict(axis_x_um=self.state.sample_axis_x_um or 0.,axis_z_um=self.state.sample_axis_z_um or 0.)
+        signature=(assignment,mapping.get('axis_x_um',0.),mapping.get('axis_z_um',0.))
+        if getattr(self,'_crop_axis_assignment',None)==signature:return
+        self._crop_axis_assignment=signature
+        self.state.crop_origin_um=((self.render_source.origin-self.render_source.spacing/2)*1000-self.crop_axis_origin_image_um()).tolist()
         alignment=sample_rotation(assignment)
         axes=[]
         for label,row in zip('XYZ',alignment):

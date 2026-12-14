@@ -4,9 +4,9 @@ Status reviewed against the application on 2026-12-02. Coordinate evidence is
 recorded in the [Bamboo/ABS notes](data/bamboo-abs.md). Mira's motor-stack
 clarification and sketch were received on 2026-11-23. The motor-stack hypothesis
 is implemented,
-including rotating fine stages and an editable angular beam correction in the
-centred CT frame. The sinusoidal estimate is not an independently measured
-physical rotation-axis location.
+including rotating fine stages. The empirical sinusoidal correction was retired
+on 2026-12-02; the beam is now fixed in the lab and acquired coordinates move
+the sample stage. The CT centre is the working rotation-axis reference.
 The absolute CT–SWAXS registration still needs confirmation from the beamline
 scientists.
 

@@ -56,7 +56,7 @@ class BeamlineDownloadChecks(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(app.state.beamline_level,'area')
             self.assertFalse(app.state.show_beamline_download)
             self.assertFalse(app.state.beamline_model_loading)
-            for key in ('angle','beam_x','beam_y','opacity'):
+            for key in ('angle','stage_x_um','stage_y_um','opacity'):
                 self.assertEqual(app.capture_view()[key],before[key])
             app.select_beamline_level('station');app.select_beamline_level('sample')
             ensure.assert_called_once()

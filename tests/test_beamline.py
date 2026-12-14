@@ -79,7 +79,7 @@ class BeamlineChecks(unittest.TestCase):
             near,far=app.renderer.GetActiveCamera().GetClippingRange()
             self.assertGreater(near,0);self.assertGreater(far,near)
             app.limit_zoom()
-            for key in ('beam_x','beam_y','angle','opacity'):
+            for key in ('stage_x_um','stage_y_um','angle','opacity'):
                 self.assertEqual(app.capture_view()[key],before[key])
             self.assertIs(app.signal,signal)
             self.assertGreater(app.zoom_out_limit,app.camera_view_span())
@@ -96,11 +96,12 @@ class BeamlineChecks(unittest.TestCase):
     def test_equipment_is_stationary_and_camera_bookmark_restores_context(self):
         app=self.app()
         with app.state:app.select_beamline_level('area')
-        before={name:actor.GetBounds() for name,actor in app.beamline.parts.items()}
+        moving={'tomo_xf','tomo_zf','sample holder','sample marker'}
+        before={name:actor.GetBounds() for name,actor in app.beamline.parts.items() if name not in moving}
         view=app.capture_view();validate_view(view)
         with app.state:
-            app.state.angle=90;app.state.beam_x=500
-        self.assertEqual(before,{name:actor.GetBounds() for name,actor in app.beamline.parts.items()})
+            app.state.angle=90;app.state.stage_x_um=500
+        self.assertEqual(before,{name:actor.GetBounds() for name,actor in app.beamline.parts.items() if name not in moving})
         with app.state:app.select_beamline_level('sample')
         with app.state:app.restore_view(view)
         self.assertTrue(app.state.beamline_visible)

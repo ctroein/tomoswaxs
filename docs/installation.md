@@ -67,10 +67,13 @@ The interface is at <http://127.0.0.1:8080/>. The process stays in the foregroun
 Ctrl+C stops it. `--timeout 0` keeps it running when no browser is connected.
 Without `--server`, startup also opens a browser.
 
-The application reopens the last project remembered by this browser when available. Add `--project
-/path/to/project.json` to reopen a project, or `--volume /path/to/image.ome.zarr`
-to open a CT image. `--data-dir /path/to/data` sets the file chooser’s starting
-directory. Samples and projects can also be opened through the interface.
+The application reopens the last project remembered by this browser when available.
+Otherwise the welcome screen offers creating or opening a project. Samples belong
+to projects. Add `--project /path/to/project.json` to open a project at startup;
+combine it with `--volume /path/to/image.ome.zarr` to add an OME-Zarr image or URL.
+`--data-dir /path/to/data` sets the file chooser’s starting directory.
+TIFF conversion can run separately with `--import-tiff FILE --output IMAGE.ome.zarr
+--import-only`. Opening the converted image requires a project.
 
 ## Graphics selection
 

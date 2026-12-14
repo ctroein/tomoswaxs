@@ -116,10 +116,10 @@ class CropChecks(unittest.TestCase):
                                    np.subtract(before['camera']['position'],before['camera']['focal_point']),atol=1e-12)
         for key in ('view_up','view_angle','parallel_scale','parallel_projection','zoom_out_limit'):
             self.assertEqual(after['camera'][key],before['camera'][key])
-        for key in ['beam_x','beam_y','angle','contrast_low','contrast_high']:self.assertEqual(after[key],before[key])
+        for key in ['stage_x_um','stage_y_um','angle','contrast_low','contrast_high']:self.assertEqual(after[key],before[key])
         self.assertIs(app.signal,signal,'Display cropping must not recompute scattering')
         self.assertFalse(app.state.render_loading)
-        app.receive_pose(dict(beam_x=400,beam_y=100,angle=30),True)
+        app.receive_pose(dict(stage_x_um=400,stage_y_um=100,angle=30),True)
         self.assertEqual(app.signal[2].size,0)
 
     def test_stale_context_cannot_replace_the_loaded_array_or_current_crop(self):

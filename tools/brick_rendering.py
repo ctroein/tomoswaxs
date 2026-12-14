@@ -275,7 +275,11 @@ def run(args):
     cache=DecodedChunkCache();cache.resize(min(256,args.limit*2)*2**20)
     t=time.perf_counter();preview=source.preview(args.limit,crop=crop)
     loading=dict(initial_setup_seconds=time.perf_counter()-t)
-    app=Demo(volume=preview,preview_mib=args.limit,render_device='system')
+    import tempfile
+    from tomoswaxs.projects import Project
+    project_directory=tempfile.TemporaryDirectory(prefix='brick-prototype-project-')
+    project=Project.create(Path(project_directory.name),'Brick prototype')
+    app=Demo(project=project,volume=preview,preview_mib=args.limit,render_device='system')
     app.state.rotation_axis='z';app.update_scene()
     app.window.SetSize(args.width,args.height)
     app.beam.SetVisibility(True)

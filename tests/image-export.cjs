@@ -23,5 +23,9 @@ assert.ok(styled.layout.font.size>13.3 && styled.layout.font.size<13.4,'Points a
 assert.equal(styled.styles[0].colorbar.title.font.size,styled.layout.font.size);
 assert.equal(JSON.stringify(view),original,'Export styling must preserve the captured source layout');
 assert.throws(()=>exportLayout(view,{...defaults,width_mm:20,height_mm:20},doc),/dimensions/);
+const square={layout:{margin:{l:55,r:65,t:8,b:48},xaxis:{range:[-1,1]},yaxis:{range:[-1,1],scaleanchor:'x',scaleratio:1}},traces:[{type:'heatmap',colorbar:{title:{text:'SWAXS'}}}]};
+const wide=exportLayout(square,{...defaults,width_mm:200,height_mm:80},doc);
+assert.ok(wide.layout.xaxis.domain[1]<.9,'A wide export retains the physical aspect ratio');
+assert.equal(wide.styles[0].colorbar.x,wide.layout.xaxis.domain[1],'The scale stays beside the image in exports');
 delete global.window;
 console.log('Export preferences, physical sizing and file names passed.');

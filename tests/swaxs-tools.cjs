@@ -2,6 +2,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const values={sample_context:'sample',swaxs_q_low:.1,swaxs_q_high:.5,
+  saxs_scan:1,saxs_draft_scan:1,swaxs_map_generation:4,swaxs_map_rendered:4,
   swaxs_map_x:[-10,-5,0],swaxs_map_angles:[90,100],swaxs_map_scan:1,saxs_available:true,workspace_tabs:['qmap']};
 let listener;const calls=[];
 const state={get:k=>values[k],set:(k,v)=>values[k]=v,addListener:fn=>listener=fn};
@@ -17,12 +18,32 @@ assert.equal(values.swaxs_q_high_input,'.3','An earlier band response must prese
 window.nimSwaxsTools.band();assert.equal(calls.at(-1)[1][1],'.3');
 window.nimSwaxsTools.mapClick({points:[{curveNumber:0,x:-5,y:100}]});
 assert.equal(values.saxs_draft_scan,1);assert.equal(values.saxs_draft_row,1);assert.equal(values.saxs_draft_column,1);
-assert.deepEqual(calls.at(-1),['select',true,false],'Explicit map picks bypass the X lock');
+assert.deepEqual(calls.at(-1),['select',true],'Explicit map picks select the requested cell');
 values.swaxs_map_loading=true;const count=calls.length;
 window.nimSwaxsTools.mapClick({points:[{curveNumber:0,x:0,y:90}]});
 assert.equal(calls.length,count,'Do not pick cells from an obsolete map during replacement');
 values.swaxs_q_low=.2;values.swaxs_q_high=.4;listener({type:'dirty-state',keys:['saxs_scan','swaxs_q_low','swaxs_q_high']});
 assert.equal(values.swaxs_q_low_input,.2);assert.equal(values.swaxs_q_high_input,.4);
+values.swaxs_q_min=.0013;values.swaxs_q_max=.5;values.swaxs_q_low_input=.015;
+window.nimSwaxsTools.step('low',1);assert.equal(values.swaxs_q_low_input,.025,'Step is .01 independently of the data minimum');
+values.swaxs_q_low_input=.005;window.nimSwaxsTools.step('low',-1);assert.equal(values.swaxs_q_low_input,.0013);
+values.swaxs_q_high_input=.497;window.nimSwaxsTools.step('high',1);assert.equal(values.swaxs_q_high_input,.5);
+window.nimSwaxsTools.display('both');assert.equal(calls.at(-1)[0],'nim_swaxs_map_display');assert.deepEqual(Array.from(calls.at(-1)[1]),['both','sample']);
+window.nimSwaxsTools.coordinates('sample');assert.equal(calls.at(-1)[0],'nim_swaxs_coordinates');assert.deepEqual(Array.from(calls.at(-1)[1]),['sample','sample']);
+values.swaxs_map_loading=false;values.swaxs_map_x=[7.5,2.5,-2.5];
+window.nimSwaxsTools.mapClick({points:[{curveNumber:0,x:2.5,y:100}]});
+assert.equal(values.saxs_draft_column,1,'Picking a reversed X scale selects the original acquisition column');
+values.swaxs_q_decimals=4;values.swaxs_q_low=.123456789;values.swaxs_q_high=.487654321;
+listener({type:'dirty-state',keys:['sample_context','swaxs_q_decimals']});
+assert.equal(values.swaxs_q_low_input,.1235);
+window.nimSwaxsTools.edit('low');values.swaxs_q_low_input='.14';window.nimSwaxsTools.band('low');
+assert.equal(calls.at(-1)[1][1],.487654321,'Editing one displayed bound preserves the other bound at full precision');
+values.swaxs_map_x=[-5,0,5,10];values.swaxs_map_angles=[90,100];
+values.swaxs_map_columns=[[0,1,2,-1],[-1,0,1,2]];
+window.nimSwaxsTools.mapClick({points:[{curveNumber:0,x:5,y:100}]});
+assert.equal(values.saxs_draft_row,1);assert.equal(values.saxs_draft_column,1,'A shifted display cell maps back to its acquired column');
+const beforeBlank=calls.length;window.nimSwaxsTools.mapClick({points:[{curveNumber:0,x:10,y:90}]});
+assert.equal(calls.length,beforeBlank,'Unmeasured cells do not select a frame');
 const place=window.nimSwaxsTools.legendPlacement;
 assert.equal(place(900,220,[30,180,200],14).orientation,'v','Low wide panels use a side legend');
 assert.equal(place(360,650,[30,180,200],14).orientation,'h','Tall panels use a top legend');
@@ -33,3 +54,23 @@ const hidden=window.nimSwaxsTools.curveLayout(layout,root,[{name:'Pinned',visibl
 assert.equal(hidden.margin.r,12);assert.equal(hidden.margin.t,8,'Hidden legends must return the space to the plot');
 assert.equal(layout.margin.t,8,'Adaptation must not mutate the source layout');
 console.log('SWAXS map selection and q-band draft checks passed.');
+
+const current=window.nimSwaxsTools.mapCurrent;
+assert.equal(current(false,4,4,1,1,1),true);
+assert.equal(current(false,4,4,1,1,0),false,'Hide the old scan immediately on a local selection');
+assert.equal(current(true,5,4,1,1,1),false);
+assert.equal(current(false,5,4,1,1,1),false,'Wait for Plotly to render the replacement');
+const mapRoot=meta=>({matches:()=>true,layout:{meta}});
+values.swaxs_map_generation=5;values.swaxs_map_rendered=4;
+window.nimSwaxsTools.mapRendered(mapRoot({map_generation:4,map_scan:1}));
+assert.equal(values.swaxs_map_rendered,4,'An obsolete redraw cannot reveal the map');
+window.nimSwaxsTools.mapRendered(mapRoot({map_generation:5,map_scan:0}));
+assert.equal(values.swaxs_map_rendered,4,'A different scan cannot reveal the map');
+window.nimSwaxsTools.mapRendered(mapRoot({map_generation:5,map_scan:1}));
+assert.equal(values.swaxs_map_rendered,5);
+
+values.swaxs_q_min=.1;values.swaxs_q_max=.5;
+values.swaxs_q_low=.2;values.swaxs_q_high=.5;values.swaxs_q_low_input=.2;values.swaxs_q_high_input=9;
+window.nimSwaxsTools.edit('high');window.nimSwaxsTools.band('high');
+assert.equal(values.swaxs_q_high_input,.5,'Clamp the draft even when the accepted bound is unchanged');
+assert.equal(calls.at(-1)[1][1],.5);

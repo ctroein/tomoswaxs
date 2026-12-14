@@ -54,9 +54,20 @@
       adjusting.delete(plot);frame(()=>fitCurveLegend(root));
     });
   }
+  function formatQ(value) {
+    if(value==null || value==='')return '';
+    return Number(Number(value).toFixed(get('swaxs_q_decimals') ?? 6));
+  }
+  function boundValue(key) {
+    const draft=get(`swaxs_q_${key}_input`),canonical=get(`swaxs_q_${key}`);
+    // Formatting a field is not an edit of its scientific bound.
+    const value=canonical!=null && String(draft)===String(formatQ(canonical)) ? canonical : draft;
+    return get('swaxs_q_min')!=null && get('swaxs_q_max')!=null && value!=='' && value!=null && Number.isFinite(Number(value))
+      ? Math.max(get('swaxs_q_min'),Math.min(get('swaxs_q_max'),Number(value))) : value;
+  }
   function syncInputs(force=false) {
     if(force)edited.clear();
-    for(const key of ['low','high'])if(!edited.has(key))state.set(`swaxs_q_${key}_input`,get(`swaxs_q_${key}`) ?? '');
+    for(const key of ['low','high'])if(!edited.has(key))state.set(`swaxs_q_${key}_input`,formatQ(get(`swaxs_q_${key}`)));
   }
   const open=()=>{
     if(get('workspace_tabs')?.includes('qmap') && get('saxs_available'))
@@ -64,26 +75,55 @@
   };
   window.nimSwaxsTools={
     legendPlacement,curveLayout,fitCurveLegend,
-    edit(key) {edited.add(key);},
-    band() {
-      window.trame.trigger('nim_swaxs_band',[get('swaxs_q_low_input'),get('swaxs_q_high_input'),get('sample_context')]);
+    mapCurrent(loading,generation,rendered,mapScan,scan,draftScan) {
+      return !loading && generation===rendered && mapScan===scan && mapScan===draftScan;
     },
+    mapRendered(root) {
+      const plot=root?.matches?.('.js-plotly-plot') ? root : root?.querySelector?.('.js-plotly-plot');
+      const meta=plot?.layout?.meta;
+      if(meta?.map_generation===get('swaxs_map_generation') && meta?.map_scan===get('swaxs_map_scan'))
+        state.set('swaxs_map_rendered',meta.map_generation);
+      window.nimPreferences?.fitPlotDecorations(root);
+    },
+    edit(key) {edited.add(key);},
+    band(key) {
+      const low=boundValue('low'),high=boundValue('high');
+      if(['low','high'].includes(key)) {
+        state.set(`swaxs_q_${key}_input`,formatQ(key==='low' ? low : high));edited.delete(key);
+      }
+      window.trame.trigger('nim_swaxs_band',[low,high,get('sample_context')]);
+    },
+    step(key,direction) {
+      if(!['low','high'].includes(key))return;
+      const raw=boundValue(key),low=get('swaxs_q_min'),high=get('swaxs_q_max');
+      if(raw==='' || raw==null || low==null || high==null || ![Number(raw),low,high].every(Number.isFinite))return;
+      const next=Math.max(low,Math.min(high,Number((Number(raw)+direction*.01).toPrecision(12))));
+      if(next===Number(raw))return;
+      edited.add(key);state.set(`swaxs_q_${key}_input`,next);this.band(key);
+    },
+    zoom() {window.trame.trigger('nim_swaxs_map_zoom',[!get('swaxs_map_zoom'),get('sample_context')]);},
+    coordinates(value) {window.trame.trigger('nim_swaxs_coordinates',[value,get('sample_context')]);},
+    display(value) {window.trame.trigger('nim_swaxs_map_display',[value,get('sample_context')]);},
     mapClick(event) {
-      if(get('swaxs_map_loading') || !get('saxs_available'))return;
+      if(!this.mapCurrent(get('swaxs_map_loading'),get('swaxs_map_generation'),get('swaxs_map_rendered'),get('swaxs_map_scan'),get('saxs_scan'),get('saxs_draft_scan')) || !get('saxs_available'))return;
       const point=event?.points?.[0];
       if(!point || point.curveNumber!==0)return;
       const nearest=(values,value)=>values.reduce((best,x,i)=>Math.abs(x-value)<Math.abs(values[best]-value) ? i : best,0);
       const x=get('swaxs_map_x') || [],angles=get('swaxs_map_angles') || [];
       if(!x.length || !angles.length)return;
+      const row=nearest(angles,point.y),displayColumn=nearest(x,point.x);
+      const columns=get('swaxs_map_columns');
+      const column=columns?.length ? columns[row]?.[displayColumn] : displayColumn;
+      if(!Number.isInteger(column) || column<0)return;
       state.set('saxs_draft_scan',get('swaxs_map_scan'));
-      state.set('saxs_draft_row',nearest(angles,point.y));
-      state.set('saxs_draft_column',nearest(x,point.x));
-      window.nimSaxs.select(true,false);
+      state.set('saxs_draft_row',row);
+      state.set('saxs_draft_column',column);
+      window.nimSaxs.select(true);
     },
   };
   state.addListener(({type,keys=[]})=>{
     const force=type==='ready' || type==='refresh' || keys.some(k=>['sample_context','saxs_scan'].includes(k));
-    if(type==='ready' || type==='refresh' || (type==='dirty-state' && keys.some(k=>['swaxs_q_low','swaxs_q_high','sample_context','saxs_scan'].includes(k))))
+    if(type==='ready' || type==='refresh' || (type==='dirty-state' && keys.some(k=>['swaxs_q_low','swaxs_q_high','swaxs_q_decimals','sample_context','saxs_scan'].includes(k))))
       syncInputs(force);
     if(type==='ready' || type==='refresh' || (type==='dirty-state' && keys.some(k=>['workspace_tabs','saxs_available','saxs_revision','sample_context'].includes(k))))open();
   });

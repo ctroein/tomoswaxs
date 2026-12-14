@@ -72,7 +72,7 @@
     synchronising=true;
     try {
       state.set('draft_camera_angle',Number(state.get('camera_angle')) || 0);
-      for(const [field,draft] of [['beam_x','draft_x'],['beam_y','draft_y'],['angle','draft_angle']])state.set(draft,state.get(field));
+      for(const [field,draft] of [['stage_x_um','draft_x'],['stage_y_um','draft_y'],['angle','draft_angle']])state.set(draft,state.get(field));
     } finally{synchronising=false;}
   }
   state.addListener(({type,keys=[]})=>{
@@ -82,9 +82,9 @@
     }
     if(type!=='dirty-state')return;
     if(keys.some(k=>k==='rotation_fps' || k==='rotation_step'))rotation.configure();
-    if(keys.some(k=>['beam_x','beam_y','angle','saxs_pose_revision'].includes(k))) {
+    if(keys.some(k=>['stage_x_um','stage_y_um','angle','saxs_pose_revision'].includes(k))) {
       synchronising=true;
-      for(const [field,draft] of [['beam_x','draft_x'],['beam_y','draft_y'],['angle','draft_angle']])state.set(draft,state.get(field));
+      for(const [field,draft] of [['stage_x_um','draft_x'],['stage_y_um','draft_y'],['angle','draft_angle']])state.set(draft,state.get(field));
       synchronising=false;
     }
     if(keys.includes('camera_angle')) {

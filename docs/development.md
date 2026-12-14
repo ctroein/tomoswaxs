@@ -22,28 +22,63 @@ second browser connects. Missing projects produce the normal visible error;
 storage failures produce a separate notice. History does not store scientific
 view state or bypass the project manifest's ownership/concurrent-write checks.
 
-ForMAX registration uses `model='stack'` for new CT-referenced attachments.
-Upper-stage deltas contribute `xf_factor * Δxf * sin(motor_angle)` and
-`zf_factor * Δzf * cos(motor_angle)` to beam X; the lower-stage factors retain
-their explicit signed XY mapping. swaxs_y and tomo_ry share vertical direction;
-swaxs_y snapshots still distinguish acquired heights. swaxs_ry is assumed to
-have no further effect at 180°; other supplied snapshots produce a warning.
-`pivot_x/pivot_z` are retained JSON field names for empirical trajectory
-coefficients (µm in the CT frame after image-axis alignment), defaulting to zero.
-They add `pivot_x*cos(view_angle) + pivot_z*sin(view_angle)` to beam X.
-The shared `sample_pose_matrix()` maps image mm by `R_y(theta) * A * image`.
-Volume rendering and crop-handle forward/inverse transforms use that same
-matrix with zero translation: the CT stays centred on viewer Y. Mechanical stage
-projections use nominal motor angles, independently of CT orientation offsets.
-SAXS controls receive per-angle X grids; the browser must select the current
-row before interpreting an X value. Pivot and stack parameters persist in the
-sample's scattering placement. Original untouched motor-factor estimates
-upgrade to this model; custom/manual placements retain their previous model.
-The sinusoidal trajectory is an empirical beam-to-CT registration, not an
-independently established physical rotation-axis location. The earlier version
-translated the CT by `-R*pivot`; that caused the specimen to orbit in the viewer.
-Moving the equivalent correction to beam X preserves transverse beam/sample
-alignment while keeping CT rotation centred. Do not restore that CT translation.
+## Canonical sample and laboratory frames
+
+Scientific geometry uses a canonical sample frame. Y follows tomo_ry; X/Z retain
+CT cross-section directions after input-axis assignment. Its transverse origin
+is the explicit CT-reference rotation axis, not a fitted scattering centroid.
+Y=0 remains the middle of the imported stack. Distances in registration records
+and UI are µm; matrix/ray APIs use mm, matching VTK and volume readers.
+
+`scattering/registration.py` separates these pure functions:
+
+| Function | Input → output |
+| --- | --- |
+| `image_to_sample(mapping, axis)` | Image physical XYZ → canonical sample mm |
+| `transverse_positions(scan, mapping)` | Acquired motor grid → beam relative to lower-stage axis, µm |
+| `sample_to_stage(mapping)` | Sample axes → stage axes at motor zero; orientation only |
+| `fine_displacement(scan, mapping)` | Fine-stage snapshots/reference → signed rotating-stage displacement, mm |
+| `sample_to_laboratory(mapping, scan, angle, stage_position)` | Sample mm → laboratory mm |
+| `measurement_ray(scan, mapping, row, column)` | Acquired measurement → beam origin/direction in sample coordinates |
+| `ray_grid(scan, mapping)` | Acquired grid → sample-space projection normals, distances and Y |
+
+Let A assign image axes; a=(axis_x_um,0,axis_z_um)/1000 is expressed in aligned
+CT coordinates. Image→sample is T(−a) A. Q is the fixed sample→stage orientation,
+including optional reflection. For signed motor angle θ and signed fine-stage
+displacement d, sample→lab is T(s) R_y(θ) T(d) Q, with s the lower-axis lab
+position. The laboratory beam is always X=Y=0 along +Z. Inverting that exact
+matrix gives each measured beam path in sample coordinates; the tomography
+reconstruction uses its normals and offsets. Registration does not independently
+fit CT placement into the reconstructed SWAXS image.
+
+`sample_pose_matrix()` is only the renderer adapter: sample→lab × image→sample.
+Crop handles, Slice, stereo, camera geometry and exports use that adapter. Crop
+physical labels subtract the same axis location. Cropping and camera motion do
+not alter registration. The schematic stage follows its carriage hierarchy;
+equipment CAD/detectors stay fixed. Fine-stage changes above tomo_ry can displace
+the CT-reference axis; this is explicitly separate from the reference axis and
+uses signed snapshot differences. Their units/signs remain provisional.
+
+Runtime/view state uses `stage_x_um/stage_y_um`: signed lower-stage translation
+in lab, not a beam coordinate or motor readback. A measurement selection supplies
+that placement and signed motor angle. The measurement X chooser defaults to specimen-relative beam offset; raw
+swaxs_x remains available. Pinned labels explicitly identify acquisition motor X. New views use
+`pose_frame: "lab-stage-v1"`, and bookmarks also record source/row/column when
+available. Legacy `beam_x/beam_y` are accepted only at the project-reading
+boundary. Migration is idempotent; old lab cameras are not rebased again.
+
+Registration schema `sample_frame_version: 1` separates `axis_x_um/axis_z_um`,
+`sample_to_stage_deg/sample_reflect_x`, `angle_sign`, camera beam shifts,
+reference corrections and motor references/factors. Axis coordinates are also
+saved in per-sample `settings.sample_frame` so removing scans retains CT geometry.
+Legacy estimates are preserved under `legacy_placement`. After Carl inspected
+the motor-space sinograms and accepted eccentric rotation as the working
+hypothesis, the accepted rigid fit is expressed as an explicit CT-reference
+axis: a=−Qᵀt. There is no independent rotating `ct_x/ct_z` translation. Its
+`axis_source` identifies the provisional fit and `registration_status` remains
+`provisional`. This preserves that fit's implied geometry without claiming a
+new mechanical calibration. The centred-axis check remains a failed comparison;
+source files are unchanged.
 
 Internal data investigation: [Bamboo/ABS file and coordinate notes](data/bamboo-abs.md)
 and [multimodal storage and rebinning](data/multimodal-storage.md).
@@ -149,7 +184,7 @@ until measured scans are attached. Beam radii affect only the visual geometry.
 
 OME-Zarr input and TIFF/HDF5 import preserve source scalars and physical metadata.
 An editable motor-stack registration estimate is implemented; its physical signs,
-origin and trajectory parameters still require beamline validation. Reconstruction,
+origin and image-to-stage registration still require beamline validation. Reconstruction,
 scientific reduction, spatial/path rebinning and multi-user deployment remain
 outside the current implementation. Curve comparison and q-band intensity maps
 operate on the supplied integrated curves.
@@ -166,7 +201,7 @@ the chooser's Open button can also open a selected project directory. Chooser
 failures must be visible within the chooser, including unexpected exceptions;
 unexpected exceptions are logged with tracebacks. New project names default to
 the chosen directory name and can be edited before creation. Project settings
-saves later name edits when closed. Folder icon buttons beside path fields use the Material
+uses an explicit Rename button for later name edits. Closing discards unconfirmed names. Folder icon buttons beside path fields use the Material
 `folder_open` icon.
 Existing datasets are referenced; internal paths are relative and external paths
 absolute. The project directory contains `project.json` and, as needed,
@@ -183,23 +218,24 @@ The manifest also identifies the active sample. A sample can be referenced by
 several projects with independent settings. Output directories are established
 by the model; measured analysis and batch execution remain future work.
 
-Standalone viewing is read-only inspection: changes to sample/view state remain
-in memory. Axis assignment is saved only in a project. `legacy_axis()` can read
-an old dataset's `nim-view.json` as an initial value; neither standalone viewing
-nor project editing writes viewer settings back to the dataset. Browser-local
-interface preferences continue to save in browser storage.
+Samples require an active project. Startup restores the last project or presents
+welcome actions for New/Open and recent projects. Empty projects offer Open sample;
+closing a project unloads the sample and returns to welcome. Guard data-loading
+entry points in Python as well as disabling unavailable menu items. `legacy_axis()`
+can read old `nim-view.json` defaults; project viewing settings remain in the
+manifest, and interface preferences remain browser-local.
 Closing Sample settings saves edits to import-supplied pixel size in the dataset metadata,
 including all pyramid scales and translations, without rewriting chunks. New
 imports record whether source pixel size existed so sources with pixel-size metadata are
 excluded. The cached rendering preview is reused, with new physical geometry.
 
-TIFF selection without a project offers project creation or an explicit external
-conversion destination. Project imports default to an internal destination and
-register a sample only after successful conversion/preview reading. New project
-can retain the current standalone sample and view with Include current sample.
-Project-free conversion explicitly writes a new dataset while preserving input.
+TIFF/HDF5 imports default to a project data destination and register a sample
+only after conversion/preview succeeds. Users can choose an external output while
+remaining in the project. New projects are empty. The CLI accepts --volume with
+--project to add a sample; --import-tiff without --import-only also requires a
+project. Import-only conversion remains a separate utility.
 
-The single Open sample action works with or without a project. `sample_management.py`
+The single Open sample action adds a member to the active project. `sample_management.py`
 owns the Samples dialog (Sample → Manage samples…), its source list, rename and membership removal. Removing
 an active member loads a replacement before removing its record, so a failed
 replacement leaves membership intact. Removing the last member clears the view
@@ -218,9 +254,9 @@ Trame's state-client cache and mark the key dirty so an unchanged Python value
 still reaches a browser whose local modal state differs.
 
 Tests cover atomic saves, external edits, malformed manifests, moved projects,
-independent references, legacy settings, standalone inspection, both TIFF import
+independent references, legacy settings, required-project entry points, both TIFF import
 choices, relinking, sample/view/camera restoration, stale input and cancelled
-jobs. `tools/browser_check.py` also exercises project creation from TIFF import,
+jobs. `tools/browser_check.py` also exercises project creation followed by TIFF import,
 sample settings and switching, close/reopen and modal dismissal.
 
 ## Git and releases
@@ -269,7 +305,7 @@ server updates, preserving data and user zoom. The shared VTK viewport stays
 dark. Do not put browser appearance preferences in shared Python state.
 `workspace_ready`, dialog visibility and appearance values are explicitly
 client-only Trame state. Dock layout JSON stays in browser-local preferences. The record also keeps viewing preferences such as Show beam, glasses settings,
-crop units, Log I and X locking. Dataset references, measurement selections and
+crop units and Log I. Dataset references, measurement selections and
 registration belong to project/sample state.
 
 The browser preference `voxelArrayMib` restores `volume_preview_mib` and is
@@ -945,15 +981,35 @@ delete source files. `tests/test_saxs_removal.py` covers these transitions.
 selection requests through the existing interaction queue. Server revisions must
 not replace a newer pending selection or a number being typed.
 
-The client-only `saxs_lock_x` toggle keeps a full-precision X target while
-rotation selects its nearest acquired X at each angle. Explicit X edits reset
-the target; do not accumulate drift by targeting each rounded nearest value.
-Display coordinates with at most four decimal places and accept the displayed
-rounded value without changing the source coordinates.
+`scattering/provenance.py` records immutable originals and field sources under
+`placement.provenance` (version 1). Adoption of an existing project snapshots its
+current accepted registration without changing its geometry. Classify origins
+by checking motor references against CT/scan metadata and matching documented
+estimates; saved overrides are Supplied project settings. File tooltips name the
+filename and HDF5 dataset path; estimated/supplied values briefly name the method
+or beamline information. Keep full source records in the project; format concise
+tooltips for older records too.
+File, Estimated and Supplied are the source categories; Edited is a comparison
+with the recorded original. Original values retain full precision and survive
+validation, persistence and scan additions. Never replace them on an edit/reopen.
+Include model, motor reference/factors, numeric registration, reflection and the
+input-axis assignment. `saxs_registration_tags` supplies individual control
+tooltips; provenance has no visible badges. Display original values only after
+an edit. Axis-assignment edits also refresh the tooltips. Restore originals submits a `restore_registration` action
+through the same bounded SWAXS queue, respects the sample context, restores the
+axis assignment and source descriptions, and requests the selected measurement
+with the restored geometry. It does not open or modify acquisition files.
+
+The browser receives the nominal acquired motor-X grid and per-angle displayed X
+values. Motor-mode angle edits preserve the acquired column; specimen-relative
+angle edits choose the nearest path to the retained target. Display X to two
+decimal places and other coordinates to four, accepting the displayed rounded
+value without changing source coordinates. Scan labels use measured/snapshot
+swaxs_y values. Selection drafts always identify original acquired frames.
 
 The per-sample `datasets.scattering` record uses `kind: "formax-integrated"`,
 `scans: [{path, metadata}]`, `selection: {scan, row, column}`, `placement` (X/Y
-motor origins, CT offsets and signs, plus angle offset) and `link_ct`.
+motor references, sample-axis coordinates, orientation and signs) and `link_ct`.
 The obsolete `restrict_y` flag is ignored when reading existing records.
 Paths inside a project are relative; external paths remain absolute.
 This stage references HDF5 sources directly. The future multimodal OME-Zarr
@@ -968,6 +1024,41 @@ readback, rapid selection, linked CT positioning and detached-panel return.
 
 ## SWAXS comparison and q-band map
 
+`measurement_x_grid()` in scattering/registration.py supplies all displayed X
+scales. Sample-centred X is minus the laboratory X of the fixed specimen-centre
+reference under measurement_pose, so it vanishes when the beam crosses that
+reference. centre_x_um/centre_z_um are aligned CT coordinates, distinct from
+axis_x_um/axis_z_um. They and their provenance persist per sample; crop, slab,
+contrast and camera are excluded. The supplied reference-section estimate is
+(−1.2476796606, −2.5682842747) µm. Generic data start with an explicitly labelled
+full-CT-array centre when CT geometry is available, otherwise a labelled
+CT-origin reference, editable in CT registration. Camera pivots remain crop/slab
+centres and never enter this scientific conversion.
+
+The measurement chooser's saxs_axes.x remains the raw immutable motor vector;
+x_rows supplies per-angle displayed values. The browser selects the row using
+the latest angle draft. Relative-mode angle edits select the path nearest a retained
+X target; keep that target through server acknowledgements, scan-boundary clamps
+and slider release, without accumulating snapping error. Explicit X selections
+replace the target; external selections and coordinate-mode changes reset it.
+Motor-mode angle edits preserve acquired-column identity.
+Coordinate-scale changes do not request new measurements. Both map scales
+reuse the same band integrals. For angle-dependent row offsets,
+scattering/map_coordinates.py displays nearest measured values on a common grid
+at the acquired pitch and retains original-column lookup per cell. Unmeasured
+cells stay blank. Click lookup and the current-measurement marker use the
+original acquired indices; no intensity averaging or source modification occurs.
+
+
+The q-map X selector offers nominal swaxs_x and sample-centred beam offset.
+The internal lower-stage laboratory X remains available for geometry and diagnostics. Reuse map integrals
+when switching scales or editing registration. The axis and cell lookup use the
+displayed X grid, including descending motor scales; the marker retains the
+exact converted coordinate of the selected acquired frame. Require monotonic
+uniform spacing within each angle row and surface invalid mappings.
+The q controls step by 0.01 and clamp arrow actions to measured q endpoints.
+
+
 `scattering/tools.py` owns session-local pinned curve snapshots (maximum 16) and the
 optional `qmap` dock panel. Pinning copies the completed measurement's q/I arrays,
 not an in-flight selection. Individual removal and current-curve visibility
@@ -977,8 +1068,8 @@ transport and explicit comparison colours through `plotData()` theme styling.
 Pinning and the Curves popover live in the `nim_tab` header, leaving the curve
 panel body for the plot. Visibility is explicit server state for the current
 curve, each pin and the legend, so exports use the displayed choices. The popup
-table uses registered viewer X/Y/rotation with units in the column headings;
-its tooltips retain file/frame and recorded motor coordinates. Pin labels are
+table uses acquired motor X/Y and registered rotation with units in the headings;
+its tooltips retain file/frame and recorded motor coordinates. Registered angle labels are
 recomputed from their measurement references when CT registration changes;
 the captured q/I arrays remain unchanged.
 
@@ -1007,7 +1098,7 @@ The q band is shaded in the 1D figure, and errors remain visible in the map.
 `tests/test_swaxs_tools.py` covers comparisons, exact endpoint integration,
 coverage, cancellation, stale results and linked selection markers.
 `tests/swaxs-tools.cjs` covers initial/reloaded q drafts, newer edits surviving
-older acknowledgements and explicit map picks with X locking enabled.
+older acknowledgements and explicit map picks.
 Measured-data browser checks exercised pinning/removal, hidden-current PNG
 export, map selection driving CT pose, light/dark styling and detached q-band
 editing/return. A local scan-135 map (421×51, q 0.05–0.1 Å⁻¹) took 0.14 s in
@@ -1078,7 +1169,7 @@ Legacy pixel layouts migrate through the same conversion. Old splitter percentag
 as initial proportions. The workspace and preferences scripts signal readiness
 explicitly because Trame may load them in either order. Layout remains local to
 the browser, separate from project and sample state. Show beam and the stereo
-enabled/strength/swap/foreground choices, crop units, Log I and the SWAXS X-position lock
+enabled/strength/swap/foreground choices, crop units and Log I
 also persist in browser preferences and are applied
 to the shared renderer when the page loads. Invalid strength edits retain the
 last valid saved value.
@@ -1132,17 +1223,19 @@ includes real child-window rendering, updates, beam gestures and return checks.
 
 `saved_views.py` manages named per-sample bookmarks. Each optional `saved_views`
 entry in a project sample has a stable ID, a unique name and a `view` containing
-`beam_x`, `beam_y`, `angle` and the existing camera representation. Validation
+`stage_x_um`, `stage_y_um`, `angle`, optional measurement identity and the existing camera representation. Validation
 reuses the camera/view checks in `projects.py`. Existing version-1 manifests
-without this optional field remain valid. Standalone bookmarks are held in
-memory by source path and carried into projects when the sample is added.
+without this optional field remain valid. Bookmarks are stored only in their project sample.
 
 The Saved views menu pauses playback. Capture accepts the latest client pose so
 an in-flight pose update does not save an older angle. Recall applies pose and
 camera under `_applying_pose`, changes the sample-context token to invalidate
 queued input, and renders once. Existing opacity, contrast and radii remain in
-effect. Project settings applies name edits on dismissal and before opening the
-relink chooser; it preserves the selected sample-to-locate.
+effect. Project settings, Sample settings and Manage samples rename only through their Rename buttons. Closing
+or dismissing a dialog restores the committed name; relinking also discards an
+unconfirmed project-name draft. Successful project rename republishes the open
+project history event with the current name and original logical path, updating
+browser history without adding a second entry for a symlink target.
 
 ## Volume crop and resolution
 
@@ -1190,7 +1283,7 @@ pivot from the crop centre, or the crop–slab intersection for a frozen slice,
 while leaving camera framing unchanged. Both preserve sample pose, colour mapping and measured scattering.
 
 Projects save `view.volume = {crop: [[x0,x1],[y0,y1],[z0,z1]], level: "auto" | int}`.
-Standalone viewing remains read-only. Layout snapshots carry `nimControlsVersion`
+Layout snapshots carry `nimControlsVersion`
 so old three-panel arrangements gain the new controls once, while controls
 closed afterwards remain closed. Test coverage is in `test_volume_viewing.py`,
 `crop.cjs`, `workspace.cjs` and the installed-browser smoke check.
@@ -1256,28 +1349,23 @@ actual Bamboo reconstruction was read separately.
 
 ## Coordinate registration model
 
-`scattering/registration.py` implements three editable mappings: `stack` (ForMAX motor
-stack), `motors` (constant XY motor factors) and `manual` (scan origins and signs).
-The stack formula and working assumptions are recorded at the start of this
-guide. New CT-referenced attachments use `stack`; upper alignment stages project
-with motor angle, and optional trajectory coefficients adjust beam X while the
-CT remains centred on viewer Y.
+The canonical sample/laboratory definitions and pure APIs are documented above.
+`stack` models lower translations and rotating fine-stage differences; `motors`
+uses constant transverse factors; `manual` specifies scan origins/directions.
+New CT-referenced attachments use `stack`. `initial_placement()` reads the
+companion CT motor snapshot and recognizes the supplied bundle's camera shift
+and image-axis hint. All uncertain signs, reference corrections, orientation and
+axis coordinates remain explicit. Nominal acquisition coordinates are immutable.
+Nearest-frame browsing compares lower-stage translations and signed motor angles,
+not CT coordinates or reconstructed intensity centroids.
 
-`initial_placement()` looks for `Metadata_CT/Radiographs.h5` beside the scan
-bundle. The identified Bamboo reference supplies Mira's provisional camera shift
-(506.35, 133.9) µm and an image-Z rotation-axis hint. These are sample-specific
-starting assumptions. The generic trajectory coefficients default to zero.
-Source motor coordinates remain unchanged. Registered controls, beam placement
-and nearest-frame selection share the same mapping; angular distances are circular.
-
-Existing placements are retained across scan additions and saved in the project.
-The axis hint is applied on initialization/migration, not over an established
-sample assignment. The empirical sinusoid fit is documented in
-[data/bamboo-abs.md](data/bamboo-abs.md#provisional-sinusoid-derived-registration-test).
-It is not an independently measured reconstruction-axis location.
-
-Empty or legacy synthetic scattering records leave the measured plots unloaded.
-The generators for synthetic CT and scattering have been removed.
+The 2026-12-04 centred-axis check and raw motor-space plots are recorded in
+[data/bamboo-abs.md](data/bamboo-abs.md#canonical-sample-frame-and-centred-axis-check-2026-12-04).
+`tools/check_sample_registration.py` compares CT projections with measured line
+profiles and tests a small axis neighbourhood. `tools/plot_swaxs_motion.py`
+shows raw motor-space sinograms, support bounds and fitted signal-centroid motion.
+Neither tool changes the project. Supplying a band cache uses the earlier
+0.015–0.05 Å⁻¹ integral; without it the reader integrates that band directly.
 
 ## Compact SWAXS navigation and physical crop units
 
@@ -1464,3 +1552,185 @@ Saved array limits are applied after the client crop controller becomes ready
 (`nim-crop-ready`), including a reload of a CLI-preloaded array when necessary.
 This prevents the displayed saved limit from disagreeing with the initial read
 budget. JavaScript checks cover that deferred startup submission.
+
+
+## Linked scalar SWAXS tomography
+
+The local Show beam checkbox is persisted with the sample's tomography settings.
+It updates only the line/overlay state. `assets/tomography.js` clips the directed
+beam to the visible axes to place its arrow near the incoming end, and anchors
+the colourbar to the constrained image domain. Recompute these decorations on
+plot/viewport changes with equality and in-flight guards; never resend images
+for these updates. Export layout preserves equal physical scale and places the
+colourbar beside that image domain; the captured beam annotation carries through.
+
+
+`scattering/tomography.py` owns bounded scalar reconstruction, registered CT
+plane requests and ray geometry. `scattering/tomography_workflow.py` owns the
+latest-request worker, four-entry band/reconstruction caches, figure reuse and
+per-sample settings. `assets/tomography.js` owns compact q drafts and line-only
+Plotly restyles. The optional `tomography` Dockview panel opens through View.
+It participates in pop-out/return, layout persistence and PNG/PDF export.
+
+Tomograms and CT overlays use canonical sample X/Z coordinates and the same
+physical scale. Acquisition orientation/reflection enters the projection normals,
+not the CT overlay. CT overlays invert only image→sample. Mechanical stage angle
+and fixed image orientation are separate. General axes start at the aligned CT
+origin, with explicit editable axis coordinates. The supplied-sample fit is
+provisional. Carl accepted its eccentric-axis interpretation after viewing the
+raw motor-space sinograms; migration makes that axis explicit and retains the
+original fit as provenance. The failed centred-axis comparison is documented
+separately, rather than applied as a correction.
+
+Tomography uses stored I(q) integrated over covered q intervals. Background is
+the median of the outer min(30, N_X/10) points at either end of each line. Do not
+normalize separate angle totals or clip background-subtracted data before FBP.
+Uniform 180° scans are supported; a duplicate endpoint is omitted. The grid
+is symmetric about the sample origin and bounded to roughly 520² pixels.
+`iradon` uses Hann filtering and no circular-support mask. An independent
+analytic Gaussian projection fixture checks signed X/Z recovery.
+
+CT overlays use `volume/plane.py` and the shared decoded cache, independently
+of the 3D crop, rendered array and viewing camera. Invert image→sample to read
+the same physical Y plane. Sampling is lazy, tiled and bounded. Tests verify a
+linear scalar field, sample-axis offsets, invariance to acquisition orientation,
+and the forward/inverse laboratory-ray identity.
+
+Only scan/Y, q, source, axis or registration changes schedule worker work.
+X/rotation changes update the figure's ray snapshot and tiny shared ray state;
+the browser coalesces `Plotly.restyle` calls for the line. Never resend both
+image arrays for a ray update, and avoid after-plot/restyle feedback loops.
+Display mode and Colour mapping repaint cached data. Generations, contexts and
+cooperative cancellation reject stale reads; closing a tab invalidates its job.
+The sample's `scattering.tomography` record saves low/high/display. Merely
+opening a restored panel must not overwrite those values with initial defaults.
+
+An explicit measurement selection retains priority over renderer-triggered
+nearest-frame updates while its requested pose is unchanged. A newer manual
+pose still supersedes it. This prevents a background render from undoing a
+selected Y scan before that scan's measurement has loaded.
+
+
+Q-map scan transitions hide the previous figure immediately on a local scan
+selection. Each map request publishes a generation; the finished Plotly layout
+carries that generation and its scan index. `mapRendered()` acknowledges the
+actual after-plot event in browser-local `swaxs_map_rendered` state. Reveal the
+figure only when requested, committed and rendered identities agree and loading
+has ended. Keep the plot mounted with CSS visibility so its dimensions remain
+stable. Obsolete redraws cannot acknowledge a newer request. Read errors clear
+loading and leave the stale map hidden with an error message.
+
+### CT projections in the q-band map
+
+The q-map display modes are swaxs, ct and both. `scattering/projection.py`
+computes CT line integrals (raw CT × µm) on the acquired scan grid. Use the same
+`sample_to_laboratory` and `image_to_sample` transforms as the 3D view, including
+rotating fine-stage deltas, reflection, axis location and all reference offsets.
+Integrate trilinear samples through voxel-cell bounds. Outside rays contribute
+zero; missing sampled voxels propagate NaN. This is a central-ray CT projection,
+not a predicted scattering signal or a beam-footprint average.
+
+Read a full-source OME-Zarr overview with its own 32 MiB budget, independent of
+camera, rendering crop/slab, transfer function and voxel-array preference. Cache
+that overview per source. `scattering/projection_cache.py` adds a bounded canonical
+projection field indexed by input-axis assignment, CT height, direction (1°
+brackets) and transverse ray distance. Store full-box profiles at quarter-preview-
+voxel pitch and interpolate acquired rays through the field. X/axis translations
+reuse those profiles; Y and angular changes lazily request missing height/direction
+brackets. Reflection remaps direction/distance. Projection-volume storage is
+bounded to 256 MiB and profile storage to 32 MiB. Cache keys use monotonic volume
+tokens and physical geometry; clear epochs reject stale inserts. Keep the final
+sampled map cache per scan/physical registration/context as a second layer. Exclude provenance and the display-only specimen
+centre from geometry keys. Reuse q-band integrals across display changes and CT
+projections across q-band changes. The single latest-request worker checks
+sample/generation cancellation during reads and ray blocks. CT-only mode does
+not read q-band integrals. Changing samples clears caches and restores SWAXS.
+
+Both uses a lossless green–magenta PNG under a transparent heatmap, preserving
+scalar arrays and coverage in a three-channel customdata buffer for hover.
+Adapt that typed buffer to nested arrays in `heatmapHoverData`. Each raw channel
+uses its whole-map 1st/99th-percentile range, shared between its standalone and
+composite presentation; never normalize individual rows. Grey checks distinguish
+missing values from black zero. Coordinate display remaps both arrays through
+the same acquired-column lookup. Keep hover/picking, linked marker, fixed axes
+and image export operational in every mode. Embedded PNG and colour-key
+annotations are included in PNG/PDF exports.
+
+
+### Registration adjustment and review
+
+`scattering/adjustment.py` fits a shared X-origin correction and axis X/Z using
+bounded Powell optimization against normalized per-angle CT/SWAXS profiles.
+`fit_parameters()` puts the X correction in reference_x_um for a manual origin,
+otherwise beam_shift_x_um, preserving the other offset. The review table shows
+the beam X offset from the CT reference (or from the manual scan origin). It holds Y, orientation, reflection, motor
+factors and the specimen-centre reference fixed. Rank/conditioning checks on
+selected angle normals reject unidentifiable parameter combinations. Alternate
+angle rows train the fit; the other rows are validation only. Flat/no-improvement
+results never become arbitrary bound-hitting proposals. Missing values are
+masked during scoring, with penalties for missing predicted support. All profile
+smoothing/normalization is local to comparison arrays.
+
+`scattering/adjustment_workflow.py` runs one latest-request, cancellable worker.
+It shares a 16-entry/64 MiB measured-band LRU and the canonical projection cache with
+the q-map. A separate 128 MiB CT overview is physically Gaussian-smoothed at the
+chosen sigma (default max of four scan pitches and twice the overview spacing).
+The user chooses scans, one q range, fitted parameters and search range.
+The dialog in `scattering/ui.py` shows current/proposed numeric values, all-angle
+and held-out scores, and side-by-side green/magenta overlays. Current-frame X
+coordinates and common intensity ranges are used for both previews. The preview
+X range is the common geometric CT/acquisition coverage at every angle, shared
+between current and proposed registration. The optional X zoom toggle in the main map uses the same
+coverage rule in SWAXS/CT/Both; full range is the default. It uses full-resolution
+CT metadata bounds without reading voxels or recomputing projections. Zero intensity is valid; ray/volume intersections determine CT
+coverage. If no common interval exists, retain the full range for diagnosis.
+Display clipping leaves the scientific arrays and fitting inputs unchanged.
+
+Estimation never changes active scientific state or project registration. Keep
+an immutable baseline signature (sample context, CT source, image-axis mapping,
+scan identities, complete registration) with each proposal. Close/sample changes
+invalidate pending jobs/results. Queue `apply_registration_fit` through the same
+SWAXS interaction queue as manual edits; validate token, current signature and
+options before applying through `receive_saxs_selection`. A changed baseline or
+options requires another estimate. Record the accepted method, bands, smoothing,
+inputs, parameter values and scores under placement.estimation; source tooltips
+recognize matching estimated values. Preserve placement.provenance originals and
+clear estimation on Restore originals. New runs and browser reloads never apply
+proposals automatically. Multi-axis subplot typography follows the shared plot
+font policy.
+
+Verification covers independent physical-ray vs cached projections (including
+axis assignment, reflection and eccentricity), reuse under translations and new
+heights, known injected parameter recovery, cancellation, stale proposals/options,
+review without mutation, explicit application, persistence and restoration.
+
+
+### Dialog typography and action spacing
+
+Dialog titles share `--ui-title-size` with the application name. Section headings
+use `--ui-section-size`; body controls inherit the dialog text size and secondary
+text uses `--ui-small-size`. Apply these shared rules to both Quasar and native
+HTML dialogs. Group related buttons in `.button-row` or the appropriate shared
+actions container; `--action-gap` supplies spacing, rather than individual margins.
+
+
+Typed q-band endpoints in the map, tomography and registration adjustment clamp
+to the applicable scan range (the common range for a fit). Browser drafts clamp
+on commit even if the server's canonical value is unchanged. Host validation
+uses `clamp_q_band()` as well. Reject non-finite or collapsed/reversed bands;
+include the available limits in the latter error. Scan changes clamp each bound
+individually and fall back to the full range only if no increasing interval remains.
+
+
+### Retaining eccentricity in radiograph-informed comparisons
+
+The 2026-12-08 retained-eccentricity comparison is recorded in
+[data/bamboo-abs.md](data/bamboo-abs.md#beam-displacement-with-eccentricity-retained-2026-12-08).
+Its predecessor incorrectly replaced the accepted SWAXS axis with the near-centred
+CT-acquisition axis; that interpretation is retracted. CT/radiograph pixel geometry
+and empirical SWAXS-relative placement are distinct constraints. Preserve the
+accepted eccentric trajectory when fitting beam displacement. For an explicit
+orientation-alternative diagnostic, preserve e=Q(c-a) and verify the full rotating
+centre trajectory; copying a unchanged after changing Q changes its phase.
+The corrected comparison retains good agreement and gives no material improvement
+to the saved beam displacement. Neither diagnostic modified the project.

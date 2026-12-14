@@ -59,14 +59,14 @@ def check_popouts(page):
             expect(child.locator('.view-help')).to_contain_text('Alt+Shift')
             child.keyboard.press('Escape')
             child.wait_for_function(SCENE_RENDERED)
-            before=page.evaluate("[window.trame.state.get('beam_x'),window.trame.state.get('beam_y')]")
+            before=page.evaluate("[window.trame.state.get('stage_x_um'),window.trame.state.get('stage_y_um')]")
             box=child.locator('#volume-interaction').bounding_box()
             child.keyboard.down('Alt');child.keyboard.down('Shift')
             child.mouse.move(box['x']+box['width']*.5,box['y']+box['height']*.5)
             child.mouse.down()
             child.mouse.move(box['x']+box['width']*.6,box['y']+box['height']*.55,steps=8)
             child.mouse.up();child.keyboard.up('Shift');child.keyboard.up('Alt')
-            page.wait_for_function('before => JSON.stringify([window.trame.state.get("beam_x"),window.trame.state.get("beam_y")]) !== JSON.stringify(before)',arg=before)
+            page.wait_for_function('before => JSON.stringify([window.trame.state.get("stage_x_um"),window.trame.state.get("stage_y_um")]) !== JSON.stringify(before)',arg=before)
         else:
             child.wait_for_function("document.querySelector('.js-plotly-plot')?.data?.length")
             if title == 'SAXS 1D':
@@ -153,7 +153,11 @@ def check_directory_navigation(page):
 
 def check_project_picker(page):
     """Keep actions discoverable and report errors in the direct project chooser."""
-    expect(sample_action(page,'Open sample…')).to_be_enabled()
+    page.get_by_role('button',name='Project',exact=True).click()
+    close=page.get_by_role('menuitem',name='Close project',exact=True)
+    if close.is_enabled():close.click()
+    else:page.keyboard.press('Escape')
+    expect(sample_action(page,'Open sample…')).to_be_disabled()
     page.keyboard.press('Escape')
     expect(sample_action(page,'Manage samples…')).to_be_disabled()
     page.keyboard.press('Escape')
@@ -182,7 +186,7 @@ def check_project_picker(page):
 
 
 def check_projects(page):
-    """Create a project from TIFF import, switch samples and reopen the manifest."""
+    """Create a project, import a sample, switch members and reopen the manifest."""
     import json
     import numpy as np
     import tifffile
@@ -192,12 +196,8 @@ def check_projects(page):
         source=root/'source.tif'
         tifffile.imwrite(source,np.arange(32**3,dtype='uint16').reshape(32,32,32),metadata={'axes':'ZYX'})
         second=import_tiff(source,root/'second.ome.zarr',100)
-        sample_action(page,'Open sample…').click()
-        page.locator('#volume-directory').fill(str(root))
-        page.locator('#volume-directory').press('Enter')
-        file_row(page,source).click()
-        page.get_by_role('spinbutton',name='Pixel size X (µm)',exact=True).fill('100')
-        page.get_by_role('button',name='Create new project',exact=True).click()
+        page.locator('#open-project').click()
+        page.get_by_role('menuitem',name='New project…',exact=True).click()
         expect(page.get_by_role('heading',name='Select project directory',exact=True)).to_be_visible()
         page.locator('#volume-directory').fill(str(root))
         page.locator('#volume-directory').press('Enter')
@@ -208,6 +208,10 @@ def check_projects(page):
         expect(page.locator('#new-project-directory')).to_have_value(str(root/'experiment'))
         page.get_by_role('button',name='Create project',exact=True).click()
         expect(page.locator('.project-card')).not_to_be_visible()
+        sample_action(page,'Open sample…').click()
+        page.locator('#volume-directory').fill(str(root));page.locator('#volume-directory').press('Enter')
+        file_row(page,source).click()
+        page.get_by_role('spinbutton',name='Pixel size X (µm)',exact=True).fill('100')
         expect(page.locator('#volume-destination')).to_be_disabled()
         expect(page.get_by_role('spinbutton',name='Pixel size X (µm)',exact=True)).to_have_value('100')
         assert str(root/'experiment'/'data') in page.locator('#volume-destination').input_value()
@@ -222,7 +226,7 @@ def check_projects(page):
         first_id=json.loads(manifest.read_text())['active_sample_id']
         sample_action(page,'Sample settings').click()
         page.locator('#sample-name').fill('First sample')
-        page.get_by_role('button',name='Rename sample',exact=True).click()
+        page.get_by_role('button',name='Rename',exact=True).click()
         page.get_by_role('combobox',name='File direction for sample Y',exact=True).select_option('z')
         page.get_by_role('button',name='Close',exact=True).click()
         expect(page.locator('.sample-settings-card')).not_to_be_visible()
@@ -252,7 +256,7 @@ def check_projects(page):
         page.locator('#open-project').click()
         page.get_by_role('menuitem',name='Close project',exact=True).click()
         expect(page.locator('.project-card')).not_to_be_visible()
-        expect(page.locator('.project-name')).to_have_text('Standalone inspection')
+        expect(page.locator('.project-name')).to_have_text('Welcome to TomoSWAXS')
         page.locator('#open-project').click()
         page.get_by_role('menuitem',name='Open project…',exact=True).click()
         page.locator('#volume-directory').fill(str(manifest.parent))
@@ -329,7 +333,7 @@ def check(url, artifacts, volume=None, import_output=None, dataset=None):
             page.wait_for_function(SCENE_RENDERED)
             print('Volume and plots rendered.', flush=True)
             original = page.locator('.js-plotly-plot').first.evaluate('(p) => JSON.stringify(p.data[0].y)')
-            sample_pose=page.evaluate("[window.trame.state.get('beam_x'),window.trame.state.get('beam_y'),window.trame.state.get('angle')]")
+            sample_pose=page.evaluate("[window.trame.state.get('stage_x_um'),window.trame.state.get('stage_y_um'),window.trame.state.get('angle')]")
             page.locator('#camera-angle-number').fill('185')
             page.locator('#camera-angle-number').press('Tab')
             page.wait_for_function("window.trame.state.get('camera_angle') === -175")
@@ -343,12 +347,12 @@ def check(url, artifacts, volume=None, import_output=None, dataset=None):
             page.wait_for_function('(angle) => window.trame.state.get("camera_angle") !== angle', arg=angle)
             page.get_by_role('button', name='Pause', exact=True).click()
             page.wait_for_function("window.trame.state.get('rotation_playing') === false")
-            assert page.evaluate("[window.trame.state.get('beam_x'),window.trame.state.get('beam_y'),window.trame.state.get('angle')]")==sample_pose
+            assert page.evaluate("[window.trame.state.get('stage_x_um'),window.trame.state.get('stage_y_um'),window.trame.state.get('angle')]")==sample_pose
             assert page.locator('.js-plotly-plot').first.evaluate('(p)=>JSON.stringify(p.data[0].y)')==original
             print('Camera controls and playback preserve the measured pose and plots.',flush=True)
             page.get_by_role('button', name='Beam view', exact=True).click()
             box = page.locator('#volume-interaction').bounding_box()
-            before = page.evaluate("[window.trame.state.get('beam_x'),window.trame.state.get('beam_y')]")
+            before = page.evaluate("[window.trame.state.get('stage_x_um'),window.trame.state.get('stage_y_um')]")
             page.keyboard.down('Alt')
             page.keyboard.down('Shift')
             page.mouse.move(box['x']+box['width']*.5, box['y']+box['height']*.5)
@@ -357,7 +361,7 @@ def check(url, artifacts, volume=None, import_output=None, dataset=None):
             page.mouse.up()
             page.keyboard.up('Shift')
             page.keyboard.up('Alt')
-            page.wait_for_function('before => JSON.stringify([window.trame.state.get("beam_x"),window.trame.state.get("beam_y")]) !== JSON.stringify(before)', arg=before)
+            page.wait_for_function('before => JSON.stringify([window.trame.state.get("stage_x_um"),window.trame.state.get("stage_y_um")]) !== JSON.stringify(before)', arg=before)
             print('Beam drag passed. Beam radii require attached SAXS data.', flush=True)
             page.get_by_role('button', name='Settings', exact=True).click()
             page.locator('#pref-theme').select_option('light')
@@ -411,6 +415,7 @@ def check(url, artifacts, volume=None, import_output=None, dataset=None):
                 file_row(page,volume).click()
                 if import_output is None:
                     raise ValueError('--volume requires --import-output for the TIFF import check')
+                page.locator('#import-destination-mode').select_option('external')
                 page.locator('#volume-destination').fill(str(import_output))
                 page.get_by_role('spinbutton',name='Pixel size X (µm)',exact=True).fill('10')
                 for axis in 'XYZ':
@@ -418,7 +423,7 @@ def check(url, artifacts, volume=None, import_output=None, dataset=None):
                 page.get_by_role('button',name='Open',exact=True).click()
                 page.wait_for_function('name => window.trame.state.get("volume_summary").includes(name)',arg=import_output.name,timeout=120000)
                 expect(page.locator('#volume-picker-title')).not_to_be_visible()
-                expect(page.locator('.project-name')).to_have_text('Standalone inspection')
+                expect(page.locator('.project-name')).not_to_have_text('Welcome to TomoSWAXS')
                 page.wait_for_function('window.trame.state.get("beam_limit_um") > 1600')
                 # The camera controls remain available after importing a larger volume.
                 page.locator('#camera-angle-number').fill('60')

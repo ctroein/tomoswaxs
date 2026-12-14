@@ -6,6 +6,7 @@ separate from sample transforms and can be replaced component by component.
 import math
 import numpy as np
 import vtk
+from ..orientation import sample_rotation
 
 
 class BeamlineModel:
@@ -115,6 +116,35 @@ class BeamlineModel:
     def combined_bounds(self):
         return self.bounds_for(self.parts)
 
+    def pose(self,position,angle,fine):
+        """Move the schematic carriages in stack order; keep the endstation fixed."""
+        key=(*position,float(angle),*fine)
+        if getattr(self,'_stage_pose_key',None)==key:return
+        self._stage_pose_key=key
+        if not hasattr(self,'_stage_rest'):
+            self._stage_rest={name:np.array([[actor.GetUserMatrix().GetElement(i,j) if actor.GetUserMatrix() else float(i==j)
+                for j in range(4)] for i in range(4)]) for name,actor in self.parts.items()}
+            self._stage_label_rest=[np.array(actor.GetAttachmentPoint()) for actor,_ in self.labels]
+        def translation(vector):
+            result=np.eye(4);result[:3,3]=vector;return result
+        lower=translation(position);rotation=np.eye(4);rotation[:3,:3]=sample_rotation('y',angle)
+        top=lower @ rotation
+        holder=top @ translation(-np.asarray(fine))
+        transforms={'swaxs_y':np.eye(4),'swaxs_x':translation((0,position[1],0)),
+                    'tomo_ry':lower,'tomo_xf':top,
+                    'tomo_zf':top @ translation((0,0,-fine[2])),
+                    'sample holder':holder,'sample marker':holder}
+        for name,pose in transforms.items():
+            if name not in self.parts:continue
+            matrix=pose @ self._stage_rest[name];native=vtk.vtkMatrix4x4()
+            for i in range(4):
+                for j in range(4):native.SetElement(i,j,float(matrix[i,j]))
+            self.parts[name].SetUserMatrix(native)
+        for (actor,_),point in zip(self.labels,self._stage_label_rest):
+            name=actor.GetCaption()
+            pose=transforms.get(name,holder if name.startswith('Sample') else lower if name=='Motor stack' else np.eye(4))
+            actor.SetAttachmentPoint(*(pose @ np.r_[point,1.])[:3])
+
     def bounds_for(self,names):
         boxes=np.array([self.parts[name].GetBounds() for name in names]).reshape(-1,3,2)
         return np.column_stack([boxes[:,:,0].min(axis=0),boxes[:,:,1].max(axis=0)]).ravel()
@@ -172,6 +202,14 @@ class BeamlineContext:
         self.renderer.SetUseFXAA(self.state.beamline_level!='sample')
         self.beamline.show(self.state.beamline_level,bool(self.state.beamline_labels),
                            self.camera_view_span(),bool(self.state.has_volume))
+        self.sync_stage_geometry()
+
+    def sync_stage_geometry(self):
+        from ..scattering.registration import fine_displacement
+        mapping=self._saxs_config['placement'] if self._saxs_config else {}
+        angle=float(self.state.angle)
+        fine=-fine_displacement(self._saxs_pose_scan,mapping)
+        self.beamline.pose(self.stage_lab_position(),angle,fine)
 
     def equipment_focus(self):
         """Look toward the sample, or its modelled location before a sample loads."""

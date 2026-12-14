@@ -9,6 +9,7 @@ from trame.widgets import html, quasar
 
 from .project_info import NAME, DESCRIPTION, BUILD, LICENSE_NAME, COPYRIGHT, DISPLAY_COPYRIGHT, COLLABORATION
 from .workspace import DockWorkspace
+from .scattering.ui import build_registration_adjustment
 
 
 class ApplicationUI:
@@ -17,7 +18,7 @@ class ApplicationUI:
                     raw_attrs=['aria-label="Sample"','aria-haspopup="menu"'])
         with quasar.QMenu(target='#sample-menu',auto_close=True,classes='project-menu'):
             html.Button('Open sample…',id='open-volume',click=self.open_volume_picker,
-                        disabled=('volume_loading',),raw_attrs=['role="menuitem"'])
+                        disabled=('volume_loading || !project_name',),title=("project_name ? 'Open sample' : 'Open or create a project first'",),raw_attrs=['role="menuitem"'])
             html.Button('Load SWAXS scans…',click=self.open_saxs_picker,
                         disabled=('!has_sample || volume_loading',),raw_attrs=['role="menuitem"'])
             html.Button('Sample settings',click='window.nimCoordinates.pause(); show_sample_settings = true',
@@ -33,7 +34,7 @@ class ApplicationUI:
                 html.Span('{{ item.name }}')
 
     def beamline_menu(self):
-        html.Button('Scene',id='beamline-menu',classes='project-menu-trigger',disabled=('volume_loading',),raw_attrs=['aria-label="Scene"','aria-haspopup="menu"'])
+        html.Button('Scene',id='beamline-menu',classes='project-menu-trigger',disabled=('volume_loading || !project_name',),raw_attrs=['aria-label="Scene"','aria-haspopup="menu"'])
         ensure_volume="workspace_tabs.includes('volume') || window.nimWorkspace.open('volume');"
         with quasar.QMenu(target='#beamline-menu',classes='project-menu',auto_close=True):
             for level,label in [('sample','Sample'),('area','Sample surroundings'),('station','Endstation')]:
@@ -88,7 +89,7 @@ class ApplicationUI:
                 with html.Div(classes='app-header'):
                     html.Strong(NAME,classes='app-name')
                     with html.Div(classes='header-actions'):
-                        html.Span('{{ project_name || \"Standalone inspection\" }}',classes='project-name')
+                        html.Span('{{ project_name || (project_opening ? \"Opening project…\" : \"Welcome to TomoSWAXS\") }}',classes='project-name')
                         self.project_menu()
                         self.sample_menu()
                         html.Span('{{ sample_name }}',v_if=('has_sample',),classes='sample-name')
@@ -96,26 +97,26 @@ class ApplicationUI:
                             html.Button('View',id='view-menu',classes='project-menu-trigger',raw_attrs=['aria-haspopup="menu"','aria-label="View"'])
                             with quasar.QMenu(target='#view-menu',auto_close=True,classes='project-menu'):
                                 html.Span('Tabs',classes='settings-help')
-                                for panel,label in [('volume','µCT volume'),('iq','SWAXS 1D'),('cake','SWAXS cake'),('qmap','SWAXS q-band map'),('slice','Slice'),('crop','Crop and resolution'),('saxs','SWAXS measurements')]:
-                                    with html.Button(click=f"window.nimWorkspace.toggle('{panel}')",raw_attrs=['role="menuitemcheckbox"',f':aria-checked="workspace_tabs.includes(\'{panel}\')"']):
+                                for panel,label in [('volume','µCT volume'),('iq','SWAXS 1D'),('cake','SWAXS cake'),('qmap','SWAXS q-band map'),('tomography','SWAXS tomography'),('slice','Slice'),('crop','Crop and resolution'),('saxs','SWAXS measurements')]:
+                                    with html.Button(click=f"window.nimWorkspace.toggle('{panel}')",disabled=('!project_name',),raw_attrs=['role="menuitemcheckbox"',f':aria-checked="workspace_tabs.includes(\'{panel}\')"']):
                                         html.Span('✓',classes='tab-menu-check',raw_attrs=[f':style="{{visibility: workspace_tabs.includes(\'{panel}\') ? \'visible\' : \'hidden\'}}"','aria-hidden="true"'])
                                         html.Span(label)
                                 quasar.QSeparator()
                                 html.Button('Restore default layout',click='window.nimWorkspace.reset()',raw_attrs=['role="menuitem"'])
                                 html.Button('Reinitialise rendering',click=self.reinitialise_rendering,
-                                            disabled=('volume_loading || render_reinitialising',),raw_attrs=['role="menuitem"'])
+                                            disabled=('!project_name || volume_loading || render_reinitialising',),raw_attrs=['role="menuitem"'])
                         self.beamline_menu()
                         html.Button('About', click='show_about = true')
                         with html.Button(id='open-settings',classes='settings-icon-button',title='Settings',raw_attrs=['aria-label="Settings"']):
                             quasar.QIcon(name='settings',size='1.25rem')
-                with html.Fieldset(classes='controls',disabled=('!has_sample',)):
+                with html.Fieldset(classes='controls',disabled=('!has_sample',),v_show=('has_sample',)):
                     with html.Div():
                         html.Button('Saved views',id='saved-views',classes='project-menu-trigger',disabled=('volume_loading',),raw_attrs=['aria-label="Saved views"','aria-haspopup="menu"'])
                         with quasar.QMenu(target='#saved-views',auto_close=True,classes='project-menu saved-views-menu'):
                             html.Button('{{ item.name }}',v_for='item in saved_view_items',key=('item.id',),
                                         click=(self.recall_saved_view,'[item.id,sample_context]'),raw_attrs=['role="menuitem"'])
                             quasar.QSeparator(v_if=('saved_view_items.length',))
-                            html.Button('Save current view…',click=(self.begin_save_view,'[{beam_x:draft_x,beam_y:draft_y,angle:draft_angle},sample_context]'),raw_attrs=['role="menuitem"'])
+                            html.Button('Save current view…',click=(self.begin_save_view,'[{stage_x_um:draft_x,stage_y_um:draft_y,angle:draft_angle},sample_context]'),raw_attrs=['role="menuitem"'])
                             html.Button('Manage saved views…',click=self.manage_saved_views,disabled=('!saved_view_items.length',),raw_attrs=['role="menuitem"'])
                             quasar.QSeparator()
                             html.Button('Default camera',click=self.reset_camera,raw_attrs=['role="menuitem"'])
@@ -159,7 +160,21 @@ class ApplicationUI:
                                     html.Button('Done',click='rotation_settings_open = false')
                 self.workspace.build()
                 with html.Div(v_if=('!has_sample && !beamline_visible',),classes='empty-workspace'):
-                    html.P("{{ volume_loading ? (project_name ? 'Loading project…' : 'Loading sample…') : 'No sample open. Choose Open sample… to begin.' }}",role='status')
+                    html.P("{{ project_opening ? 'Opening project…' : 'Loading sample…' }}",v_if=('volume_loading || project_opening',),role='status')
+                    with html.Div(v_else=True,classes='welcome-content'):
+                        with html.Div(v_if=('!project_name',)):
+                            html.P('Projects group your samples and save your work.')
+                            with html.Div(classes='welcome-actions'):
+                                html.Button('New project…',id='welcome-new-project',click=self.new_project_dialog)
+                                html.Button('Open project…',id='welcome-open-project',click=self.open_project_dialog)
+                            with html.Div(v_if=('recent_projects.length',),classes='welcome-recent'):
+                                html.H2('Recent projects')
+                                with html.Ul():
+                                    with html.Li(v_for='item in recent_projects',key=('item.path',)):
+                                        html.Button('{{ item.name }}',click=(self.open_recent_project,'[item.path]'),title=('item.path',))
+                        with html.Div(v_else=True):
+                            html.P('Add your first sample to this project.')
+                            html.Button('Open sample…',id='welcome-open-sample',click=self.open_volume_picker)
                 with html.Div(classes='app-footer'):
                     html.Span('{{ project_error }}',v_if=('project_error',),role='alert',classes='picker-error')
                     html.Span('{{ project_history_notice }}',v_if=('project_history_notice',),role='alert',classes='picker-error')
@@ -169,6 +184,7 @@ class ApplicationUI:
                     html.Span('{{ render_reinitialise_error }}',v_if=('render_reinitialise_error',),role='alert',classes='picker-error')
                     html.Span('Reinitialising rendering…',v_if=('render_reinitialising',),role='status')
                     html.Span('{{ status }}')
+                build_registration_adjustment(self)
                 with quasar.QDialog(v_model=('show_beamline_download',),persistent=True):
                     with quasar.QCard(classes='project-card',raw_attrs=['role="dialog"','aria-labelledby="beamline-download-title"']):
                         with quasar.QCardSection():
@@ -214,8 +230,9 @@ class ApplicationUI:
                             html.H2('Sample settings',id='sample-settings-title')
                             with html.Div(v_if=('sample_choice',),classes='sample-setting-row sample-name-row'):
                                 html.Label('Name',raw_attrs=['for="sample-name"'])
-                                html.Input(id='sample-name',v_model=('sample_name_draft',),disabled=('volume_loading',))
-                                html.Button('Rename',click=self.rename_sample,disabled=('volume_loading',))
+                                html.Input(id='sample-name',v_model=('sample_name_draft',),disabled=('volume_loading',),
+                                           keydown_enter='$refs.sampleRename.click()',__events=[('keydown_enter','keydown.enter.prevent')])
+                                html.Button('Rename',click=self.rename_sample,disabled=('volume_loading || sample_name_draft.trim() === sample_name',),raw_attrs=['ref="sampleRename"'])
                             with html.Label(classes='sample-setting-row'):
                                 html.Span('File direction for sample Y')
                                 with html.Select(v_model=('rotation_axis',),aria_label='File direction for sample Y',disabled=('volume_loading',)):
@@ -293,6 +310,8 @@ class ApplicationUI:
                                 for label,package,url in [
                                         ('Python',None,'https://www.python.org/'),
                                         ('Dask','dask','https://www.dask.org/'),
+                                        ('scikit-image','scikit-image','https://scikit-image.org/'),
+                                        ('SciPy','scipy','https://scipy.org/'),
                                         ('zarrista','zarrista','https://pypi.org/project/zarrista/'),
                                         ('obstore','obstore','https://pypi.org/project/obstore/'),
                                         ('trame-client','trame-client','https://github.com/Kitware/trame-client'),
@@ -387,7 +406,6 @@ class ApplicationUI:
                                         with html.Select(id='import-destination-mode',v_model=('volume_import_mode',),disabled=('volume_loading',)):
                                             html.Option('In project',value='project')
                                             html.Option('External destination',value='external')
-                                    html.Button('Create new project',v_if=('!project_name',),click=self.show_new_project_for_tiff,disabled=('volume_loading',),classes='import-project-action')
                                     with html.Div(v_if=("/\\.(h5|hdf5)$/i.test(volume_selection)",),classes='import-hdf-fields'):
                                         html.Label('Dataset',raw_attrs=['for="hdf5-dataset"'])
                                         with html.Select(id='hdf5-dataset',v_model=('volume_hdf5_dataset',),disabled=('volume_loading',)):

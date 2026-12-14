@@ -27,7 +27,7 @@ assert.equal(values.draft_stereo_swap,true);
 assert.equal(values.draft_stereo_foreground,'clip');
 assert.equal(values.crop_units,'um');
 assert.equal(values.log_iq,true);
-assert.equal(values.saxs_lock_x,true);
+assert.equal(values.saxs_lock_x,undefined);
 
 const reloads=[];window.nimCrop={submit:finished=>reloads.push(finished)};
 windowListeners['nim-crop-ready']();
@@ -57,7 +57,6 @@ console.log('Font slider release checks passed.');
 
 state.set('crop_units','voxel');
 state.set('log_iq',false);
-state.set('saxs_lock_x',false);
 state.set('beam_visible',true);
 state.set('draft_stereo_enabled',false);
 state.set('draft_stereo_strength',1.25);
@@ -72,7 +71,7 @@ assert.equal(saved.stereoSwap,false);
 assert.equal(saved.stereoForeground,'reduce');
 assert.equal(saved.cropUnits,'voxel');
 assert.equal(saved.logIq,false);
-assert.equal(saved.saxsLockX,false);
+assert.equal(saved.saxsLockX,undefined);
 state.set('draft_stereo_strength',NaN);windowListeners.pagehide();
 assert.equal(JSON.parse(stored.get('nim-uct-saxs.preferences.v1')).stereoStrength,1.25);
 console.log('Viewing preference restore and persistence checks passed.');

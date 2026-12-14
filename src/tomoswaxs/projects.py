@@ -12,7 +12,7 @@ import uuid
 
 
 FORMAT = 'nim-ct-saxs-project'
-VIEW_FIELDS = ('beam_x','beam_y','radius_x','radius_y','angle','opacity','contrast_low','contrast_high')
+VIEW_FIELDS = ('stage_x_um','stage_y_um','radius_x','radius_y','angle','opacity','contrast_low','contrast_high')
 
 
 def legacy_axis(path):
@@ -30,7 +30,9 @@ def legacy_axis(path):
 def validate_view(view):
     if not isinstance(view,dict):
         raise ValueError('Invalid sample viewing state.')
-    for key in VIEW_FIELDS:
+    if 'pose_frame' in view and view['pose_frame'] not in ('lab','lab-stage-v1'):
+        raise ValueError('Unknown sample pose coordinate frame.')
+    for key in (*VIEW_FIELDS,'beam_x','beam_y'):
         if key in view and (type(view[key]) not in (int,float) or not math.isfinite(view[key])):
             raise ValueError(f'Invalid saved {key}.')
     for key,low,high in [('radius_x',10,500),('radius_y',10,500),('angle',-180,180),('opacity',0,1)]:
@@ -38,6 +40,11 @@ def validate_view(view):
             raise ValueError(f'Saved {key} is outside the supported range.')
     if 'contrast_low' in view and 'contrast_high' in view and view['contrast_low'] >= view['contrast_high']:
         raise ValueError('Invalid saved contrast range.')
+    measurement=view.get('measurement')
+    if measurement is not None and (not isinstance(measurement,dict) or set(measurement)!={'path','row','column'} or
+            not isinstance(measurement['path'],str) or not measurement['path'] or
+            any(type(measurement[k]) is not int or measurement[k]<0 for k in ('row','column'))):
+        raise ValueError('Invalid saved SWAXS measurement.')
     volume=view.get('volume')
     if volume is not None:
         if not isinstance(volume,dict) or not {'crop','level'}<=set(volume) or set(volume)-{'crop','level','auto_detail'}:
@@ -94,7 +101,7 @@ def validate_view(view):
             raise ValueError('Invalid camera projection.')
 
 
-SAVED_VIEW_FIELDS = ('beam_x','beam_y','angle','camera')
+SAVED_VIEW_FIELDS = ('stage_x_um','stage_y_um','angle','camera')
 
 
 def validate_saved_views(views):
@@ -116,9 +123,41 @@ def validate_saved_views(views):
             raise ValueError('A saved view already has that name.')
         names.add(key)
         view=item.get('view')
-        if not isinstance(view,dict) or set(view)!=set(SAVED_VIEW_FIELDS):
+        if not isinstance(view,dict) or not (set(SAVED_VIEW_FIELDS)<=set(view) or {'beam_x','beam_y','angle','camera'}<=set(view)) or set(view)-set(SAVED_VIEW_FIELDS)-{'pose_frame','beam_x','beam_y','measurement'}:
             raise ValueError('A saved view must contain X/Y position, angle and camera.')
         validate_view(view)
+
+
+def migrate_sample_frame(sample):
+    """Rebase old sample-centred cameras; discard the retired angular fit once."""
+    scattering=sample['datasets'].get('scattering',{})
+    if scattering.get('kind')!='formax-integrated':
+        migrate_stage_views(sample);return
+    mapping=scattering.get('placement',{})
+    for view in [sample.get('view',{}),*(item['view'] for item in sample.get('saved_views',[]))]:
+        if not view or view.get('pose_frame') in ('lab','lab-stage-v1'):continue
+        if 'beam_x' in view and mapping.get('model')=='stack':
+            angle=math.radians(view.get('angle',0.))
+            view['beam_x']-=float(mapping.get('pivot_x',0.))*math.cos(angle)+float(mapping.get('pivot_z',0.))*math.sin(angle)
+        camera=view.get('camera')
+        if camera and camera.get('beamline',{}).get('scope','sample')=='sample':
+            shift=(-view.get('beam_x',0.)/1000,-view.get('beam_y',0.)/1000,0.)
+            for key in ('position','focal_point'):
+                camera[key]=[value+delta for value,delta in zip(camera[key],shift)]
+        view['pose_frame']='lab'
+    mapping.pop('pivot_x',None);mapping.pop('pivot_z',None)
+    migrate_stage_views(sample)
+
+
+def migrate_stage_views(sample):
+    """Boundary-only reader for obsolete beam-relative view state."""
+    for view in [sample.get('view',{}),*(item['view'] for item in sample.get('saved_views',[]))]:
+        if not view:continue
+        for old,new in [('beam_x','stage_x_um'),('beam_y','stage_y_um')]:
+            if old in view:
+                view.setdefault(new,-view.pop(old))
+        view['pose_frame']='lab-stage-v1'
+
 
 
 class Project:
@@ -126,6 +165,8 @@ class Project:
         self.path=Path(path).expanduser().resolve()
         self.document=deepcopy(document)
         self._fingerprint=fingerprint
+        self.validate(self.document)
+        for sample in self.document['samples']:migrate_sample_frame(sample)
         self.validate(self.document)
 
     @property
@@ -165,6 +206,10 @@ class Project:
                     raise ValueError('Invalid sample CT dataset reference.')
             if sample.get('settings',{}).get('rotation_axis','y') not in ('x','y','z'):
                 raise ValueError('Invalid sample axis assignment.')
+            frame=sample.get('settings',{}).get('sample_frame',{})
+            if (not isinstance(frame,dict) or set(frame)-{'axis_x_um','axis_z_um','centre_x_um','centre_z_um'} or
+                any(type(v) not in (int,float) or not math.isfinite(v) for v in frame.values())):
+                raise ValueError('Invalid sample coordinate frame.')
             validate_view(sample.get('view',{}))
             validate_saved_views(sample.get('saved_views',[]))
         if document.get('active_sample_id') is not None and document['active_sample_id'] not in ids:

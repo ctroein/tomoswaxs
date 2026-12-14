@@ -53,7 +53,7 @@ module.exports = async function checkCoordinates() {
   sizes.sample_voxel_x=2;linked.change('sample','x','2');
   assert.deepEqual([sizes.sample_voxel_x,sizes.sample_voxel_y,sizes.sample_voxel_z],[2,3,8],'An invalid edit preserves the last valid ratio');
 
-  const values={beam_x:250,beam_y:0,angle:35,camera_angle:35,draft_camera_angle:0,rotation_playing:false};
+  const values={stage_x_um:250,stage_y_um:0,angle:35,camera_angle:35,draft_camera_angle:0,rotation_playing:false};
   const listeners=[],submitted=[],handlers={};let controls,browserClock=0,browserTimer;
   const state={get:key=>values[key],addListener:fn=>listeners.push(fn),set(key,value){
     if(values[key]===value)return;
@@ -75,7 +75,7 @@ module.exports = async function checkCoordinates() {
   assert.equal(values.draft_camera_angle,-175,'Old acknowledgements preserve newer camera drafts');
   state.set('camera_angle',-175);assert.equal(values.draft_camera_angle,-175);
   const before=submitted.length;
-  state.set('beam_x',700);state.set('angle',90);
+  state.set('stage_x_um',700);state.set('angle',90);
   assert.equal(values.draft_x,700);assert.equal(values.draft_angle,90);
   assert.equal(submitted.length,before,'Measurement poses do not submit camera or sample changes');
   state.set('draft_camera_angle','');state.set('camera_angle',0);
@@ -132,12 +132,12 @@ module.exports = async function checkCoordinates() {
   },{now:()=>1000,setTimer:()=>1,clearTimer(){}});
   queue.submit('pose',{values:{angle:1},finished:false});
   for(let i=2;i<=1000;i++) queue.submit('pose',{values:{angle:i},finished:false});
-  queue.submit('pose',{values:{beam_x:500},finished:false});
-  queue.submit('pose',{values:{beam_y:-200},finished:true},true);
+  queue.submit('pose',{values:{stage_x_um:500},finished:false});
+  queue.submit('pose',{values:{stage_y_um:-200},finished:true},true);
   queue.submit('beam',[.5,.5,true,true],true);
   assert.equal(calls.length,1,'Controls and pointer share one in-flight request');
   resolvers.shift()();await new Promise(setImmediate);
-  assert.deepEqual(calls[1],['pose',{values:{angle:1000,beam_x:500,beam_y:-200},finished:true}]);
+  assert.deepEqual(calls[1],['pose',{values:{angle:1000,stage_x_um:500,stage_y_um:-200},finished:true}]);
   resolvers.shift()();await new Promise(setImmediate);
   assert.equal(calls[2][0],'beam','Pending pointer update is serviced after the latest pose');
   resolvers.shift()();await new Promise(setImmediate);
@@ -149,7 +149,7 @@ module.exports = async function checkCoordinates() {
     tagged.push({kind,value,context});return new Promise(resolve=>complete.push(resolve));
   },{context:()=>sample,now:()=>1000,setTimer:()=>1,clearTimer(){}});
   taggedQueue.submit('pose',{values:{angle:1},finished:false});
-  taggedQueue.submit('pose',{values:{beam_x:400},finished:false});
+  taggedQueue.submit('pose',{values:{stage_x_um:400},finished:false});
   sample='second';
   taggedQueue.submit('pose',{values:{angle:37},finished:true},true);
   complete.shift()();await new Promise(setImmediate);

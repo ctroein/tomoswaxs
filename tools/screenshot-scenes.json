@@ -75,9 +75,7 @@
     "angle_offset": 0.0,
     "angle_sign": 1.0,
     "camera_x": 506.35,
-    "camera_y": 133.9,
-    "pivot_x": -491.80390012302513,
-    "pivot_z": -393.42659597801435
+    "camera_y": 133.9
   },
   "scenes": {
     "mainscreen": {

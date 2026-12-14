@@ -48,6 +48,15 @@ class SampleManagement:
         sample=self.project.sample(identifier)
         self.state.update(managed_sample_choice=identifier,managed_sample_name=sample['name'],sample_manager_error='')
 
+    def close_samples_dialog(self,visible=False):
+        if visible:return
+        self.sync_sample_manager()
+        self.state.sample_manager_error=''
+        self.server.clear_state_client_cache('show_samples')
+        self.state.show_samples=False
+        self.state.dirty('show_samples')
+        self.state.flush()
+
     def open_managed_sample(self,identifier=None):
         if self.project and not self.state.volume_loading and self.state.managed_sample_choice:
             self._volume_task=asyncio.create_task(self._open_managed_sample(identifier or self.state.managed_sample_choice))
@@ -60,7 +69,7 @@ class SampleManagement:
             else:
                 self.state.sample_manager_error=''
             if self.active_sample_id==identifier and not self.state.sample_manager_error:
-                self.state.show_samples=False
+                self.close_samples_dialog()
         except Exception as error:
             logging.getLogger(__name__).exception('Could not open project sample %s',identifier)
             self.state.sample_manager_error=str(error) or type(error).__name__
@@ -109,7 +118,7 @@ class SampleManagement:
             self.state.flush()
 
     def samples_dialog(self):
-        with quasar.QDialog(v_model=('show_samples',)):
+        with quasar.QDialog(model_value=('show_samples',),update_model_value=(self.close_samples_dialog,'[$event]')):
             with quasar.QCard(classes='samples-card',raw_attrs=['role="dialog"','aria-labelledby="samples-title"']):
                 with quasar.QCardSection():
                     html.H2('Samples',id='samples-title')
@@ -131,14 +140,16 @@ class SampleManagement:
                                     html.Td('{{ item.ct }}',classes='sample-source')
                                     html.Td('{{ item.scattering }}',classes='sample-source')
                                     html.Td('{{ item.active ? "✓" : "" }}')
-                    html.Label('Sample name',raw_attrs=['for="managed-sample-name"'])
-                    html.Input(id='managed-sample-name',v_model=('managed_sample_name',),disabled=('volume_loading || !managed_sample_choice',))
+                    with html.Div(classes='sample-setting-row sample-name-row'):
+                        html.Label('Name',raw_attrs=['for="managed-sample-name"'])
+                        html.Input(id='managed-sample-name',v_model=('managed_sample_name',),disabled=('volume_loading || !managed_sample_choice',),
+                                   keydown_enter='$refs.managedSampleRename.click()',__events=[('keydown_enter','keydown.enter.prevent')])
+                        html.Button('Rename',click=self.rename_managed_sample,disabled=('volume_loading || !managed_sample_choice || managed_sample_name.trim() === project_samples.find(item => item.id === managed_sample_choice)?.name',),raw_attrs=['ref="managedSampleRename"'])
                     with html.Div(classes='sample-management-actions'):
                         html.Button('Show sample',click=(self.open_managed_sample,'[managed_sample_choice]'),disabled=('volume_loading || !managed_sample_choice',))
-                        html.Button('Rename',click=self.rename_managed_sample,disabled=('volume_loading || !managed_sample_choice',))
                         html.Button('Remove from project',click=(self.remove_managed_sample,'[managed_sample_choice]'),disabled=('volume_loading || !managed_sample_choice',),
                                     title='Remove this sample’s project entry and saved settings; keep its data files.')
                     html.P('{{ volume_progress }}',v_if=('volume_loading',),raw_attrs=['role="status"'])
                     html.P('{{ sample_manager_error }}',v_if=('sample_manager_error',),classes='picker-error',raw_attrs=['role="alert"'])
                 with quasar.QCardActions(align='right'):
-                    html.Button('Close',click='show_samples = false')
+                    html.Button('Close',click=self.close_samples_dialog)

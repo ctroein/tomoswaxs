@@ -101,16 +101,15 @@ def serve(args,config,volume,scans):
     from tomoswaxs.app import Demo
     from tomoswaxs.volume.source import VolumeSource
     from tomoswaxs.projects import Project
-    from tomoswaxs.scattering.registration import positions
+    from tomoswaxs.scattering.registration import transverse_positions
     from tomoswaxs.beamline.mesh import default_beamline_model
 
     source=VolumeSource(volume)
-    app=Demo(volume=source.preview(min(16,config['voxel_array_mib'])),
+    project=Project.create(Path(tempfile.mkdtemp(prefix='capture-project-',dir=args.output)),config['project_name'])
+    app=Demo(project=project,volume=source.preview(min(16,config['voxel_array_mib'])),
              preview_mib=config['voxel_array_mib'],restore_project=False,
              beamline_model=default_beamline_model(args.data_dir))
-    project=Project.create(Path(tempfile.mkdtemp(prefix='capture-project-',dir=args.output)),config['project_name'])
-    app.project=project
-    app.active_sample_id=project.add_sample(volume,config['sample_name'],axis=config['rotation_axis'])
+    project.update_sample(app.active_sample_id,name=config['sample_name'],settings={'rotation_axis':config['rotation_axis']})
     app.sync_project()
 
     async def prepare():
@@ -140,7 +139,7 @@ def serve(args,config,volume,scans):
         app.receive_volume_view(dict(crop=source.crop_bounds(),level='auto',limit=config['voxel_array_mib']),app.state.sample_context)
         if app._render_task:await app._render_task
         scan_index=config['data']['scans'].index(spec['scan']);scan=app.saxs_scans[scan_index]
-        row=spec['row'];x,_=positions(scan,app._saxs_config['placement'])
+        row=spec['row'];x,_=transverse_positions(scan,app._saxs_config['placement'])
         xs=x.reshape(scan.index.shape)[row]
         column=int(np.argmin(abs(xs-spec['x_um'])))
         for pin_x in spec.get('pinned_x_um',[]):
@@ -232,7 +231,7 @@ def capture(args,config):
                 prefs=dict(version=1,theme=config['theme'],textScale=config['text_scale'],plotScale=config['plot_scale'],
                            voxelArrayMib=config['voxel_array_mib'],showBeam=spec['beam'],stereoEnabled=spec.get('stereo',False),
                            stereoStrength=spec.get('stereo_strength',2.),stereoForeground=spec.get('stereo_foreground','reduce'),showAxes=False,
-                           logIq=False,saxsLockX=False,rememberLayout=True,layout=scene_layout(spec['layout'],width,height))
+                           logIq=False,rememberLayout=True,layout=scene_layout(spec['layout'],width,height))
                 context.add_init_script('localStorage.setItem("nim-uct-saxs.preferences.v1",'+json.dumps(json.dumps(prefs))+');')
                 page.set_default_timeout(args.timeout*1000)
                 try:

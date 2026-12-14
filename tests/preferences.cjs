@@ -9,7 +9,7 @@ module.exports = function checkPreferences() {
   const storage = {getItem:key => values.get(key) ?? null,
                    setItem:(key,value) => values.set(key,value)};
   assert.deepEqual(load(storage),{prefs:defaults(),unavailable:false});
-  const chosen = {rotationFps:12,rotationStep:2.5,voxelArrayMib:512,version:1,theme:'light',textScale:135,plotScale:100,showAxes:true,showBeam:false,stereoEnabled:true,stereoStrength:3.5,stereoSwap:true,stereoForeground:'clip',cropUnits:'um',logIq:true,saxsLockX:true,rememberLayout:true,
+  const chosen = {rotationFps:12,rotationStep:2.5,voxelArrayMib:512,version:1,theme:'light',textScale:135,plotScale:100,showAxes:true,showBeam:false,stereoEnabled:true,stereoStrength:3.5,stereoSwap:true,stereoForeground:'clip',cropUnits:'um',logIq:true,rememberLayout:true,
                   layout:{height:52,width:61}};
   assert.equal(save(storage,chosen),true);
   assert.deepEqual(load(storage).prefs,chosen,'Preferences must survive reload');
@@ -89,6 +89,11 @@ module.exports = function checkPreferences() {
   assert.equal(styledHeat.z,encoded,'Preserve the intensity display buffer');
   encoded.bdata=Buffer.from(new Float64Array([7,8,9,10,11,12]).buffer).toString('base64');
   assert.equal(heatmapHoverData(encoded)[0][0],7,'Invalidate cached rows if a frame buffer changes in place');
+  const channels={dtype:'f8',shape:'1, 2, 3',bdata:Buffer.from(new Float64Array([1,2,.5,4,5,1]).buffer).toString('base64')};
+  assert.deepEqual(heatmapHoverData(channels),[[[1,2,.5],[4,5,1]]],'Composite hover retains both scalar channels and coverage');
+  const subplots=plotLayout({xaxis2:{title:{text:'X'}},yaxis2:{}},'light',120,110);
+  assert.equal(subplots.xaxis2.tickfont.size,subplots.xaxis.tickfont.size);
+  assert.equal(subplots.yaxis2.title.font.size,subplots.yaxis.title.font.size);
   assert.equal(save(storage,defaults()),true);
   assert.deepEqual(load(storage).prefs,defaults());
 };

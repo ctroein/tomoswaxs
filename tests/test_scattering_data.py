@@ -85,13 +85,14 @@ class WorkflowChecks(unittest.TestCase):
             async def run():
                 await app.attach_saxs(scan_specs(path));await app._saxs_task
                 saved=deepcopy(app._saxs_config)
+                saved['placement']=deepcopy(saved['placement']['legacy_placement'])
                 saved['placement'].update(model='motors',motors=motor_rows(reference))
                 await app.attach_saxs(saved['scans'],saved);await app._saxs_task
                 self.assertEqual(app._saxs_config['placement']['model'],'stack')
                 saved['placement']['camera_x']=12.
                 await app.attach_saxs(saved['scans'],saved);await app._saxs_task
                 self.assertEqual(app._saxs_config['placement']['model'],'motors')
-                self.assertEqual(app._saxs_config['placement']['camera_x'],12.)
+                self.assertEqual(app._saxs_config['placement']['beam_shift_x_um'],12.)
             asyncio.run(run())
 
     def test_stack_axis_parameters_persist_and_swaxs_rotation_is_flagged(self):
@@ -109,12 +110,12 @@ class WorkflowChecks(unittest.TestCase):
                          'motors':stack_rows({}),'pivot_x':520.,'pivot_z':370.}
                 app.receive_saxs_selection(dict(scan=0,row=0,column=0,placement=mapping),app.state.sample_context)
                 await app._saxs_task
-                self.assertEqual(app._saxs_config['placement']['pivot_x'],520.)
+                self.assertNotIn('pivot_x',app._saxs_config['placement'])
                 self.assertIn('swaxs_ry',app.state.saxs_flag)
-                self.assertEqual(len(app.state.saxs_axes[0]['x_by_angle']),3)
+                np.testing.assert_array_equal(app.state.saxs_axes[0]['x'],app.saxs_scans[0].index.nominal_x_um)
                 saved=deepcopy(app.scattering_record())
                 await app.attach_saxs(saved['scans'],saved);await app._saxs_task
-                self.assertEqual(app._saxs_config['placement']['pivot_z'],370.)
+                self.assertNotIn('pivot_z',app._saxs_config['placement'])
                 self.assertEqual(app.state.saxs_map_model,'stack')
             asyncio.run(run())
 
@@ -139,8 +140,8 @@ class WorkflowChecks(unittest.TestCase):
                 app.receive_saxs_selection(spec,app.state.sample_context)
                 await app._saxs_task
                 self.assertEqual(app.state.saxs_column,3)
-                self.assertAlmostEqual(app.state.beam_x,7.5)
-                self.assertAlmostEqual(app.state.beam_y,100.)
+                self.assertAlmostEqual(app.state.stage_x_um,-7.5)
+                self.assertAlmostEqual(app.state.stage_y_um,-100.)
                 self.assertNotIn('restrict_y',app._saxs_config)
                 record=Project.load(project.path).sample(identifier)['datasets']['scattering']
                 self.assertEqual(record['kind'],'formax-integrated')
@@ -155,7 +156,6 @@ class WorkflowChecks(unittest.TestCase):
                 await app._saxs_attach_task;await app._saxs_task
                 app.state.project_new_directory=str(root/'new-project')
                 app.state.project_new_name='New project'
-                app.state.project_include_current=True
                 app.create_project()
                 await app._saxs_attach_task;await app._saxs_task
                 self.assertEqual(app.project.document['samples'],[])
@@ -180,15 +180,15 @@ class WorkflowChecks(unittest.TestCase):
                 self.assertEqual(calls,[(0,0),(2,3)])
                 self.assertEqual(app.state.saxs_row,2)
                 app._saxs_config['link_ct']=True;app.state.saxs_link_ct=True
-                app.receive_pose(dict(beam_x=7.5,beam_y=0.,angle=110.),True,app.state.sample_context)
+                app.receive_pose(dict(stage_x_um=7.5,stage_y_um=0.,angle=110.),True,app.state.sample_context)
                 if app._saxs_task:await app._saxs_task
                 entered.clear();release.clear()
                 with patch.object(scan,'read',side_effect=slow):
                     app.request_saxs_frame(0,2,3)
                     while not entered.is_set():await asyncio.sleep(.001)
-                    app.receive_pose(dict(beam_x=7.4),True,app.state.sample_context)
+                    app.receive_pose(dict(stage_x_um=7.4),True,app.state.sample_context)
                     release.set();await app._saxs_task
-                self.assertEqual(app.state.beam_x,7.4,'A delayed measurement read cannot snap a newer continuous pose')
+                self.assertEqual(app.state.stage_x_um,7.4,'A delayed measurement read cannot snap a newer continuous pose')
                 previous=deepcopy(app.state.saxs_frame_info)
                 entered.clear();release.clear()
                 with patch.object(scan,'read',side_effect=slow):

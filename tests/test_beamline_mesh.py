@@ -50,7 +50,7 @@ class CadBeamlineChecks(unittest.TestCase):
             before=app.capture_view()
             for preset in ('station','stack'):
                 app.beamline_camera(preset);app.window.Render()
-                for key in ('angle','beam_x','beam_y','opacity'):
+                for key in ('angle','stage_x_um','stage_y_um','opacity'):
                     self.assertEqual(app.capture_view()[key],before[key])
                 self.assertEqual(app.beamline.parts['ForMAX CAD'].GetBounds(),bounds)
             self.assertFalse(app.beamline.parts['sample marker'].GetVisibility())
@@ -66,7 +66,7 @@ class CadBeamlineChecks(unittest.TestCase):
             self.addCleanup(app.window.Finalize)
             with app.state:
                 app.state.saxs_available=True
-                app.state.beam_x=200;app.state.beam_y=-100
+                app.state.stage_x_um=200;app.state.stage_y_um=-100
             app.update_scene()
             local=app.beam.GetBounds();pose=app.capture_view()
             self.assertAlmostEqual(app.beamline.parts['swaxs_y'].GetBounds()[2],-140)
@@ -79,7 +79,7 @@ class CadBeamlineChecks(unittest.TestCase):
                 self.assertLessEqual(beam[4],bounds[4]+1e-6)
                 self.assertGreaterEqual(beam[5],bounds[5]-1e-6)
                 np.testing.assert_allclose(beam[:4],local[:4])
-                for key in ('angle','beam_x','beam_y'):
+                for key in ('angle','stage_x_um','stage_y_um'):
                     self.assertEqual(app.capture_view()[key],pose[key])
                 app.state.beam_visible=False;app.beam_visibility_changed()
                 self.assertFalse(app.beam.GetVisibility())

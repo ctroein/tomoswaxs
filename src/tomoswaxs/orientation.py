@@ -16,8 +16,9 @@ def sample_rotation(axis='y', angle_deg=0.):
     return rotation @ np.asarray(alignments[axis])
 
 
-def sample_transform(axis='y',angle_deg=0.):
-    """Image mm to the centred viewer frame; rotate about its central Y axis."""
+def sample_transform(axis='y',angle_deg=0.,position=(0.,0.,0.)):
+    """Image mm to lab: rotate about sample Y, then translate the assembly."""
     matrix=np.eye(4)
     matrix[:3,:3]=sample_rotation(axis,angle_deg)
+    matrix[:3,3]=position
     return matrix

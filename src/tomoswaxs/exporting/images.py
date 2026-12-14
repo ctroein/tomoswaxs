@@ -11,8 +11,8 @@ import threading
 import uuid
 import zlib
 
-PLOT_PANELS={'iq':'curve_figure','cake':'cake_figure','qmap':'band_figure'}
-PANELS={'volume':'µCT volume','slice':'Slice','iq':'SWAXS 1D','cake':'SWAXS cake','qmap':'SWAXS q-band map'}
+PLOT_PANELS={'iq':'curve_figure','cake':'cake_figure','qmap':'band_figure','tomography':'tomo_figure'}
+PANELS={'volume':'µCT volume','slice':'Slice','iq':'SWAXS 1D','cake':'SWAXS cake','qmap':'SWAXS q-band map','tomography':'SWAXS tomography'}
 
 
 @dataclass(frozen=True)

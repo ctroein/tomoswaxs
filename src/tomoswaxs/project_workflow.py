@@ -14,12 +14,14 @@ from trame.widgets import html, quasar
 from .projects import Project, VIEW_FIELDS, legacy_axis, validate_view
 from .sample_management import SampleManagement
 from .volume.source import VolumeSource, import_tiff, ImportCancelled, logical_path, import_hdf5
-from .sources import http_url, source_name, source_stem
+from .sources import http_url, source_stem
 from .beamline.scene import beamline_view
 
 
 class ProjectWorkflow(SampleManagement):
     def project_dialog_visibility(self,visible):
+        if not visible and self.state.project_dialog_mode=='settings':
+            self.state.project_name_draft=self.project.document['name'] if self.project else ''
         self.server.clear_state_client_cache('show_project')
         self.state.show_project=visible
         # This modal is client-only: its browser value may differ from Python's.
@@ -31,13 +33,13 @@ class ProjectWorkflow(SampleManagement):
         self._save_timer=None
         self._import_sample_id=uuid.uuid4().hex
         self.state.update(project_name='',sample_name='',has_sample=False,has_volume=False,sample_choices=[],sample_choice='',
-                          project_error='',project_open_error='',show_project_open_error=False,
+                          project_error='',project_open_error='',show_project_open_error=False,project_opening=False,
                           show_project=False,project_dialog_mode='new',project_menu_open=False,
                           project_new_directory='',project_new_name='',
                           project_open_path='',project_name_draft='',sample_name_draft='',
-                          project_include_current=True,project_for_tiff=False,picker_mode='volume',
+                          picker_mode='volume',
                           volume_url_mode=False,volume_url='',
-                          project_relink_choice='',relink_sample_name='',relink_ct_path='',volume_import_mode='external',sample_context=uuid.uuid4().hex,
+                          project_relink_choice='',relink_sample_name='',relink_ct_path='',volume_import_mode='project',sample_context=uuid.uuid4().hex,
                           show_samples=False,project_samples=[],managed_sample_choice='',managed_sample_name='',sample_manager_error='')
         self.state.project_new_folder=''
         self._directory_snapshot=None
@@ -73,9 +75,8 @@ class ProjectWorkflow(SampleManagement):
     def sync_project(self):
         project=self.project
         current=project.sample(self.active_sample_id) if project and self.active_sample_id else None
-        name=(current['name'] if current else (source_name(self.volume_source.path) if self.volume_source else 'Sample')) if self.state.has_sample else ''
+        name=current['name'] if current and self.state.has_sample else ''
         self.state.update(project_name=project.document['name'] if project else '',sample_name=name,
-                          can_include_current=self.can_include_current(),
                           project_name_draft=project.document['name'] if project else '',sample_name_draft=name,
                           project_open_path=str(project.path) if project else '',
                           project_relink_choice=(project.document.get('active_sample_id') or next((s['id'] for s in project.document['samples']),'')) if project else '',
@@ -91,6 +92,10 @@ class ProjectWorkflow(SampleManagement):
         if self.parameters() is None:
             raise ValueError('Finish editing the sample controls before saving or switching samples.')
         view={key:float(self.state[key]) for key in VIEW_FIELDS}
+        view['pose_frame']='lab-stage-v1'
+        if self._saxs_config and self.saxs_scans:
+            selection=self._saxs_config['selection'];scan=self.saxs_scans[selection['scan']]
+            view['measurement']=dict(path=str(scan.path),row=selection['row'],column=selection['column'])
         if view['contrast_low']>=view['contrast_high']:
             raise ValueError('Contrast maximum must exceed minimum.')
         camera=self.renderer.GetActiveCamera()
@@ -129,6 +134,14 @@ class ProjectWorkflow(SampleManagement):
             self.state.update(beamline_level='sample',beamline_visible=False)
             self.sync_beamline()
             self.reset_camera()
+        measurement=view.get('measurement')
+        if measurement and self._saxs_config:
+            index=next((i for i,spec in enumerate(self._saxs_config.get('scans',[])) if spec['path']==measurement['path']),None)
+            if index is not None:
+                selection=dict(scan=index,row=measurement['row'],column=measurement['column'])
+                self._saxs_config['selection']=selection
+                if self.saxs_scans:self.request_saxs_frame(index,selection['row'],selection['column'])
+                elif self._saxs_restore is not None:self._saxs_restore['selection']=selection
         self.migrate_depth_position()
         self.migrate_slice_thickness()
         if self._beamline_download_ready:
@@ -160,7 +173,8 @@ class ProjectWorkflow(SampleManagement):
             sample=self.project.sample(self.active_sample_id)
             self.persist_saxs()
             self.project.update_sample(self.active_sample_id,view=self.capture_view(),
-                                       settings={**sample.get('settings',{}),'rotation_axis':self.state.rotation_axis})
+                                       settings={**sample.get('settings',{}),'rotation_axis':self.state.rotation_axis,
+                                                 'sample_frame':dict(axis_x_um=self.state.sample_axis_x_um,axis_z_um=self.state.sample_axis_z_um,centre_x_um=self.state.sample_centre_x_um,centre_z_um=self.state.sample_centre_z_um)})
             self.state.project_error=''
             return True
         except (OSError,ValueError) as error:
@@ -169,21 +183,12 @@ class ProjectWorkflow(SampleManagement):
         finally:
             self.state.flush()
 
-    def show_new_project_for_tiff(self):
-        self.state.update(project_dialog_mode='new',project_for_tiff=True,project_include_current=False,project_new_name='')
-        self._new_project_choosing=True
-        self.browse_project_directory()
-
-    def can_include_current(self):
-        return self.project is None and self.volume_source is not None and bool(self.state.has_sample)
-
     def new_project_dialog(self):
-        self.state.update(project_dialog_mode='new',project_for_tiff=False,project_include_current=self.can_include_current(),project_new_name='')
+        self.state.update(project_dialog_mode='new',project_new_name='')
         self._new_project_choosing=True
         self.browse_project_directory()
 
     def open_project_dialog(self):
-        self.state.project_for_tiff=False
         self.browse_project()
 
     def show_project_settings(self):
@@ -203,17 +208,7 @@ class ProjectWorkflow(SampleManagement):
                 raise ValueError('Choose a named project directory.')
             name=self.state.project_new_name.strip()
             if not name:raise ValueError('Enter a project name.')
-            view=self.capture_view() if self.can_include_current() and self.state.project_include_current and not self.state.project_for_tiff else None
             project=Project.create(directory,name)
-            if view is not None:
-                project.add_sample(self.volume_source.path if self.volume_source else None,self.state.sample_name,
-                                   self.state.rotation_axis,view,saved_views=self.current_saved_views())
-            if view is not None and self._saxs_config is not None:
-                config=deepcopy(self._saxs_config)
-                for spec in config['scans']:
-                    for key in ('path','metadata'):spec[key]=project.reference(spec[key])
-                sample=project.sample(project.document['active_sample_id'])
-                project.update_sample(sample['id'],datasets={**sample['datasets'],'scattering':config})
             self.project=project
             self.active_sample_id=project.document['active_sample_id']
             self.state.sample_context=uuid.uuid4().hex
@@ -223,10 +218,6 @@ class ProjectWorkflow(SampleManagement):
             self.sync_project()
             self.project_history('opened',Path(self.state.project_new_directory)/'project.json')
             self.project_dialog_visibility(False)
-            if self.state.project_for_tiff:
-                self.state.volume_import_mode='project'
-                self.set_import_destination()
-            self.state.project_for_tiff=False
         except (OSError,ValueError) as error:
             self.state.project_error=str(error)
 
@@ -237,6 +228,8 @@ class ProjectWorkflow(SampleManagement):
             name=self.state.project_name_draft.strip()
             self.project.change(name=name)
             self.state.update(project_name=name,project_name_draft=name,project_error='')
+            # Keep the logical path used to open this project (including links).
+            self.project_history('opened',self.state.project_history_event.get('path') or self.project.path)
             return True
         except (OSError,ValueError) as error:
             self.state.project_error=str(error)
@@ -245,10 +238,7 @@ class ProjectWorkflow(SampleManagement):
     def close_project_dialog(self,visible=False):
         if visible:
             return
-        if self.state.project_dialog_mode=='settings' and self.project and not self.rename_project():
-            self.project_dialog_visibility(True)
-        else:
-            self.project_dialog_visibility(False)
+        self.project_dialog_visibility(False)
         self.state.flush()
 
     def rename_sample(self):
@@ -256,21 +246,23 @@ class ProjectWorkflow(SampleManagement):
             return
         try:
             self.project.update_sample(self.active_sample_id,name=self.state.sample_name_draft.strip())
-            self.state.project_error=''; self.sync_project()
+            self.state.update(project_error='',sample_settings_notice=''); self.sync_project()
         except (OSError,ValueError) as error:
             self.state.project_error=str(error)
+            self.state.sample_settings_notice=str(error)
 
     def close_project(self):
         if self.state.volume_loading or not self.persist_active():
             return
-        if self.state.has_sample:
-            self.cache_current_saved_views()
-            if self._saxs_config:
-                self._saxs_standalone[self.saxs_sample_key()]=deepcopy(self._saxs_config)
         self.state.show_samples=False
         self.project=None; self.active_sample_id=None
         self.state.project_error=''
-        self.state.sample_context=uuid.uuid4().hex
+        self.clear_sample()
+        self.state.update(show_volume_picker=False,beamline_level='sample',beamline_visible=False)
+        self.server.clear_state_client_cache('show_sample_settings')
+        self.state.show_sample_settings=False
+        self.state.dirty('show_sample_settings')
+        self.sync_beamline()
         self.sync_project()
         self.project_history('closed')
         self.project_dialog_visibility(False)
@@ -280,10 +272,15 @@ class ProjectWorkflow(SampleManagement):
         self.active_sample_id=None
         self.volume_source=None
         self.state.update(has_sample=False,has_volume=False,sample_context=uuid.uuid4().hex,sample_choice='',
-                          sample_name='',volume_summary='No sample open',data_notice='',status='Open a sample to begin.',
+                          sample_name='',volume_summary='No sample open',data_notice='',status='Ready',
                           crop_handles=False)
+        self.volume=self._empty_source.data.compute()
+        self.spacing=self._empty_source.spacing;self.origin=self._empty_source.origin
+        self.loaded_volume=None
+        self.sync_volume_controls()
         self.update_crop_widget()
         if hasattr(self,'sample'):
+            self.set_image_data()
             self.sample.VisibilityOff();self.beam.VisibilityOff();self.view.update()
 
     def browse_project(self):
@@ -355,6 +352,9 @@ class ProjectWorkflow(SampleManagement):
         self._new_project_choosing=False
 
     def open_volume_picker(self):
+        if not self.project:
+            self.state.project_error='Open or create a project first.'
+            return
         if self.state.volume_loading:
             return
         self.state.update(picker_mode='volume',show_volume_picker=True)
@@ -371,7 +371,7 @@ class ProjectWorkflow(SampleManagement):
         if self.state.picker_mode=='project':
             self.state.volume_error=message
 
-    async def open_project_path(self,path,discard=False):
+    async def open_project_path(self,path,discard=False,activate=True):
         if self.state.volume_loading:
             return
         self.state.update(project_open_error='',show_project_open_error=False)
@@ -379,6 +379,8 @@ class ProjectWorkflow(SampleManagement):
             self.report_project_open_error(path,self.state.project_error)
             self.state.flush()
             return
+        self.state.project_opening=True
+        self.state.flush()
         try:
             if not str(path).strip():
                 raise ValueError('Choose a project.json file or project directory.')
@@ -393,7 +395,7 @@ class ProjectWorkflow(SampleManagement):
             identifier=project.document.get('active_sample_id')
             if identifier is None and project.document['samples']:
                 identifier=project.document['samples'][0]['id']
-            if identifier:
+            if identifier and activate:
                 await self.activate_sample(identifier)
                 if self.state.project_error:
                     self.report_project_open_error(path,f'The project was read, but its sample could not be loaded. {self.state.project_error}')
@@ -404,6 +406,7 @@ class ProjectWorkflow(SampleManagement):
             logging.getLogger(__name__).exception('Could not open project %s',path)
             self.report_project_open_error(path,f'{type(error).__name__}: {error}')
         finally:
+            self.state.project_opening=False
             self.state.flush()
 
     def select_project_sample(self,**_):
@@ -427,8 +430,6 @@ class ProjectWorkflow(SampleManagement):
 
     def relink_sample(self):
         if not self.project or self.state.volume_loading or not self.state.project_relink_choice:
-            return
-        if not self.rename_project():
             return
         self._relink_id=self.state.project_relink_choice
         sample=self.project.sample(self._relink_id)
@@ -458,6 +459,8 @@ class ProjectWorkflow(SampleManagement):
                     raise ValueError('Select a directory.')
                 self._list_volume_directory(path)
                 return
+            if self.state.picker_mode not in ('project','project_directory') and not self.project:
+                raise ValueError('Open or create a project first.')
             from .volume.source import is_ome_zarr
             if self.state.picker_mode=='project':
                 if path.is_dir() and (navigate or not (path/'project.json').is_file()):
@@ -498,6 +501,10 @@ class ProjectWorkflow(SampleManagement):
             self.state.flush()
 
     async def load_sample(self,path,project,identifier=None,record=None,needs_import=False,destination='',spacing=None,relink=False):
+        if project is None or project is not self.project:
+            self.state.volume_error='Open or create a project first.'
+            self.state.flush()
+            return
         try:
             budget=float(self.state.volume_preview_mib)
             if not math.isfinite(budget) or budget<1:
@@ -536,16 +543,14 @@ class ProjectWorkflow(SampleManagement):
             if project is not self.project or context!=self.state.sample_context:
                 return
             axis=record.get('settings',{}).get('rotation_axis','y') if record else (legacy_axis(volume.path) if volume else 'y')
-            if project:
-                if record is None:
-                    identifier=project.add_sample(volume.path if volume else None,
-                        source_stem(path) if path is not None else 'Sample',axis,identifier=self._import_sample_id,
-                        saved_views=self.standalone_saved_views(volume.path if volume else None))
-                    record=project.sample(identifier)
-                elif relink:
-                    datasets={**record['datasets'],'ct':project.ct_reference(volume.path)}
-                    project.update_sample(identifier,datasets=datasets)
-                project.change(active_sample_id=identifier)
+            if record is None:
+                identifier=project.add_sample(volume.path if volume else None,
+                    source_stem(path) if path is not None else 'Sample',axis,identifier=self._import_sample_id)
+                record=project.sample(identifier)
+            elif relink:
+                datasets={**record['datasets'],'ct':project.ct_reference(volume.path)}
+                project.update_sample(identifier,datasets=datasets)
+            project.change(active_sample_id=identifier)
             self._applying_pose=True
             try:
                 if volume:
@@ -563,7 +568,7 @@ class ProjectWorkflow(SampleManagement):
                 self.state.update(rotation_axis=axis,radius_x=60.,radius_y=40.,opacity=.55)
                 self.set_image_data()
                 # Establish bounds for the newly selected sample before fitting the camera.
-                self.active_sample_id=identifier if project else None
+                self.active_sample_id=identifier
                 self.sample.SetUserMatrix(None)
                 self.reset_camera()
                 self.restore_view(record.get('view',{}) if record else {})
@@ -582,12 +587,12 @@ class ProjectWorkflow(SampleManagement):
             raise
         except (OSError,ValueError,RuntimeError,MemoryError,ImportCancelled) as error:
             self.state.volume_error=str(error)
-            self.state.project_error=str(error) if project else ''
+            self.state.project_error=str(error)
             self.state.sample_choice=self.active_sample_id or ''
         except Exception as error:
             logging.getLogger(__name__).exception('Sample loading failed')
             self.state.volume_error=str(error) or type(error).__name__
-            self.state.project_error=self.state.volume_error if project else ''
+            self.state.project_error=self.state.volume_error
             self.state.sample_choice=self.active_sample_id or ''
         finally:
             self.state.volume_loading=False
@@ -623,8 +628,11 @@ class ProjectWorkflow(SampleManagement):
                 with quasar.QCardSection():
                     html.H2('{{ project_dialog_mode === "new" ? "New project" : "Project settings" }}',id='project-title')
                     with html.Div(v_if=("project_dialog_mode === 'settings'",)):
-                        html.Label('Name',raw_attrs=['for="project-name"'])
-                        html.Input(id='project-name',v_model=('project_name_draft',),disabled=('volume_loading',))
+                        with html.Div(classes='sample-setting-row sample-name-row'):
+                            html.Label('Name',raw_attrs=['for="project-name"'])
+                            html.Input(id='project-name',v_model=('project_name_draft',),disabled=('volume_loading',),
+                                       keydown_enter='$refs.projectRename.click()',__events=[('keydown_enter','keydown.enter.prevent')])
+                            html.Button('Rename',click=self.rename_project,disabled=('volume_loading || project_name_draft.trim() === project_name',),raw_attrs=['ref="projectRename"'])
                         html.P('Project file: {{ project_open_path }}',classes='settings-help')
                         html.Label('Sample whose CT image moved',raw_attrs=['for="relink-sample"'])
                         with html.Select(id='relink-sample',v_model=('project_relink_choice',),disabled=('volume_loading',)):
@@ -637,9 +645,6 @@ class ProjectWorkflow(SampleManagement):
                         with html.Div(classes='path-field'):
                             html.Input(id='new-project-directory',type='text',v_model=('project_new_directory',),readonly=True,disabled=('volume_loading',))
                             self.path_browse_button('Choose project directory',self.browse_project_directory)
-                        with html.Label(v_if=('can_include_current && !project_for_tiff',)):
-                            html.Input(type='checkbox',v_model=('project_include_current',),disabled=('volume_loading || !has_sample',))
-                            html.Span(' Include current sample')
                     html.P('{{ project_error }}',v_if=('project_error',),role='alert',classes='picker-error')
                 with quasar.QCardActions(align='right'):
                     html.Button('Cancel',v_if=("project_dialog_mode !== 'settings'",),click='show_project = false')

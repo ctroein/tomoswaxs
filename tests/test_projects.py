@@ -1,4 +1,4 @@
-"""Project persistence, read-only inspection and transactional sample loading."""
+"""Project persistence, required-project workflow and transactional sample loading."""
 import asyncio
 from copy import deepcopy
 import json
@@ -87,7 +87,7 @@ class ProjectChecks(unittest.TestCase):
                 invalid={**deepcopy(project.document),field:value}
                 with self.assertRaises(ValueError):
                     Project(project.path,invalid)
-            for view in ({'opacity':2},{'contrast_low':3,'contrast_high':1},{'beam_x':float('nan')},{'camera':{}}):
+            for view in ({'opacity':2},{'contrast_low':3,'contrast_high':1},{'stage_x_um':float('nan')},{'camera':{}}):
                 with self.assertRaises(ValueError):
                     project.update_sample(identifier,view=view)
             with self.assertRaises(ValueError):
@@ -105,14 +105,19 @@ class WorkflowChecks(unittest.TestCase):
         app=Demo(get_server(f'project-test-{self.count}',client_type='vue3'),volume=VolumeSource(output).preview(1))
         return app,path,output
 
-    def new_project(self,app,directory,include=True):
+    def new_project(self,app,directory,load_current=True):
+        source=app.volume_source.path if app.volume_source else None
         if app.state.picker_mode=='project_directory':
             directory.mkdir(parents=True,exist_ok=True)
             app.state.volume_directory=str(directory)
             app.finish_project_directory()
-        app.state.update(project_new_directory=str(directory),project_new_name=directory.name,project_include_current=include)
+        app.state.update(project_new_directory=str(directory),project_new_name=directory.name)
         app.create_project()
         self.assertEqual(app.state.project_error,'')
+        self.assertEqual(app.project.document['samples'],[])
+        if load_current and source is not None:
+            asyncio.run(app.load_sample(source,app.project))
+            self.assertEqual(app.state.volume_error,'')
         return app.project
 
     def test_new_project_name_is_independent_of_its_directory(self):
@@ -133,21 +138,25 @@ class WorkflowChecks(unittest.TestCase):
             self.assertEqual(app.project.document['name'],'Bamboo')
             self.assertEqual(app.project.path,second/'project.json')
 
-    def test_include_current_only_for_standalone_real_sample(self):
+    def test_new_projects_are_empty_and_closing_clears_the_sample(self):
         with tempfile.TemporaryDirectory() as folder:
-            app,_,_=self.fixture(folder)
-            self.assertTrue(app.can_include_current())
-            project=self.new_project(app,Path(folder)/'first')
-            self.assertFalse(app.can_include_current())
-            other=self.new_project(app,Path(folder)/'second')
-            self.assertEqual(other.document['samples'],[])
+            app,_,output=self.fixture(folder)
+            self.new_project(app,Path(folder)/'first',load_current=False)
+            self.assertFalse(app.state.has_sample)
+            app.state.volume_selection=str(output)
+            asyncio.run(app._load_selected_volume())
+            self.assertTrue(app.state.has_sample)
             app.close_project()
-            app.volume_source=None
-            app.state.has_sample=True
-            app.sync_project()
-            app.new_project_dialog()
-            self.assertFalse(app.state.can_include_current)
-            self.assertFalse(app.state.project_include_current)
+            self.assertIsNone(app.project)
+            self.assertFalse(app.state.has_sample)
+            self.assertIsNone(app.volume_source)
+            self.assertEqual(app.current_saved_views(),[])
+            app.open_volume_picker()
+            self.assertIn('project first',app.state.project_error)
+            self.assertFalse(app.state.show_volume_picker)
+            asyncio.run(app.load_sample(output,None))
+            self.assertIn('project first',app.state.volume_error)
+            self.assertFalse(app.state.has_sample)
 
     def test_file_filter_defaults_follow_the_open_action(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -169,7 +178,7 @@ class WorkflowChecks(unittest.TestCase):
             project=self.new_project(app,Path(folder)/'project')
             first=app.active_sample_id
             with app.state:
-                app.state.rotation_axis='x'; app.state.beam_x=100; app.state.angle=37
+                app.state.rotation_axis='x'; app.state.stage_x_um=100; app.state.angle=37
                 app.state.contrast_high=1500; app.state.opacity=.8
             app.update_scene()
             app.renderer.GetActiveCamera().Azimuth(25)
@@ -191,7 +200,7 @@ class WorkflowChecks(unittest.TestCase):
             asyncio.run(check())
             self.assertEqual((output/'nim-view.json').read_text(),'{"rotation_axis":"z"}')
 
-    def test_legacy_axis_is_imported_on_add_and_standalone_changes_are_temporary(self):
+    def test_legacy_axis_is_imported_and_project_changes_preserve_dataset(self):
         with tempfile.TemporaryDirectory() as folder:
             app,_,output=self.fixture(folder)
             (output/'nim-view.json').write_text('{"rotation_axis":"z"}')
@@ -202,8 +211,7 @@ class WorkflowChecks(unittest.TestCase):
             app.state.rotation_axis='x';app.rotation_axis_changed()
             self.assertTrue(app.persist_active())
             self.assertEqual(legacy_axis(output),'z')
-            project=self.new_project(app,Path(folder)/'project')
-            self.assertEqual(project.sample(app.active_sample_id)['settings']['rotation_axis'],'x')
+            self.assertEqual(app.project.sample(app.active_sample_id)['settings']['rotation_axis'],'x')
 
     def test_missing_data_can_be_relinked_without_losing_sample_identity(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -216,7 +224,8 @@ class WorkflowChecks(unittest.TestCase):
             async def check():
                 await app.open_project_path(project.path)
                 self.assertTrue(app.state.project_error)
-                self.assertIs(app.volume,old_volume)
+                np.testing.assert_array_equal(app.volume,old_volume)
+                self.assertFalse(app.state.has_sample)
                 self.assertIsNone(app.active_sample_id)
                 app._relink_id=identifier
                 app.state.update(picker_mode='relink',volume_selection=str(moved))
@@ -245,17 +254,17 @@ class WorkflowChecks(unittest.TestCase):
                 import_tiff.assert_not_called()
                 import_hdf5.assert_not_called()
 
-    def test_tiff_external_and_create_project_destinations(self):
+    def test_tiff_external_and_internal_destinations_require_a_project(self):
         with tempfile.TemporaryDirectory() as folder:
             app,tiff,_=self.fixture(folder)
             app.state.volume_selection=str(tiff);app.volume_selection_changed()
-            external=Path(folder)/'external.zarr';app.state.volume_destination=str(external)
+            external=Path(folder)/'external.zarr';app.state.update(volume_import_mode='external',volume_destination=str(external))
             asyncio.run(app._load_selected_volume())
-            self.assertIsNone(app.project)
+            self.assertIsNotNone(app.project)
             self.assertTrue(external.exists())
             app.state.volume_selection=str(tiff);app.volume_selection_changed()
-            app.show_new_project_for_tiff()
-            project=self.new_project(app,Path(folder)/'project',include=False)
+            project=self.new_project(app,Path(folder)/'project',load_current=False)
+            app.state.volume_import_mode='project';app.set_import_destination()
             destination=Path(app.state.volume_destination)
             self.assertTrue(destination.is_relative_to(project.root/'data'))
             self.assertEqual(project.document['samples'],[])
@@ -327,7 +336,7 @@ class WorkflowChecks(unittest.TestCase):
             self.assertEqual(len(project.document['samples']),1)
             self.assertTrue(output.is_dir())
 
-    def test_empty_project_does_not_adopt_a_standalone_sample(self):
+    def test_empty_project_does_not_adopt_another_projects_sample(self):
         with tempfile.TemporaryDirectory() as folder:
             app,_,_=self.fixture(folder)
             project=Project.create(Path(folder)/'empty','Empty')
@@ -338,39 +347,21 @@ class WorkflowChecks(unittest.TestCase):
             app.close_project()
             self.assertFalse(app.state.has_sample)
 
-    def test_project_directory_picker_preserves_pending_tiff_and_can_create_folders(self):
+    def test_new_project_directory_picker_can_create_and_select_folders(self):
         with tempfile.TemporaryDirectory() as folder:
-            app,tiff,_=self.fixture(folder)
-            root=Path(folder)
-            app.state.update(volume_selection=str(tiff),show_volume_picker=True)
-            app.volume_selection_changed()
-            app.state.update(volume_voxel_x=12,volume_voxel_y=13,volume_voxel_z=14,
-                             volume_voxel_linked=False,volume_destination=str(root/'chosen.zarr'))
-            app.show_new_project_for_tiff()
-            identifier=app._import_sample_id
-            app.browse_project_directory()
+            app,_,_=self.fixture(folder);root=Path(folder)
+            app.state.volume_directory=str(root)
+            app.new_project_dialog()
             self.assertEqual(app.state.picker_mode,'project_directory')
             self.assertTrue(all(Path(entry['path']).is_dir() and not entry['path'].endswith('.zarr')
                                 for entry in app.state.volume_entries))
-            app.state.project_new_folder='experiment'
-            app.create_project_folder()
+            app.state.project_new_folder='experiment';app.create_project_folder()
             self.assertEqual(Path(app.state.volume_directory),root/'experiment')
-            self.assertTrue((root/'experiment').is_dir())
             app.finish_project_directory()
             self.assertEqual(Path(app.state.project_new_directory),root/'experiment')
-            self.assertEqual(app.state.volume_selection,str(tiff))
-            self.assertEqual(app.state.volume_destination,str(root/'chosen.zarr'))
-            self.assertEqual([app.state.volume_voxel_x,app.state.volume_voxel_y,app.state.volume_voxel_z],[12,13,14])
-            self.assertEqual(app._import_sample_id,identifier)
-            self.assertTrue(app.state.show_volume_picker)
             self.assertTrue(app.state.show_project)
-            self.assertTrue(app.state.project_for_tiff)
-            app.browse_project_directory()
-            app.state.volume_directory=str(root)
-            app.cancel_volume_load()
+            app.browse_project_directory();app.state.volume_directory=str(root);app.cancel_volume_load()
             self.assertEqual(Path(app.state.project_new_directory),root/'experiment')
-            self.assertEqual(app.state.picker_mode,'volume')
-            self.assertEqual(app.state.volume_selection,str(tiff))
 
     def test_external_destination_browse_preserves_import_and_cancel(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -503,22 +494,22 @@ class WorkflowChecks(unittest.TestCase):
             self.assertIn('Could not save',app.state.project_error)
             stale=app.state.sample_context
             asyncio.run(app.activate_sample(second))
-            before=app.state.beam_x
-            app.receive_pose({'beam_x':150},True,stale)
+            before=app.state.stage_x_um
+            app.receive_pose({'stage_x_um':150},True,stale)
             app.receive_beam_position(.1,.1,True,True,stale)
-            self.assertEqual(app.state.beam_x,before)
+            self.assertEqual(app.state.stage_x_um,before)
 
     def test_reload_recovers_from_external_manifest_edits(self):
         with tempfile.TemporaryDirectory() as folder:
             app,_,_=self.fixture(folder)
             project=self.new_project(app,Path(folder)/'project')
-            saved_x=app.state.beam_x
+            saved_x=app.state.stage_x_um
             external=Project.load(project.path);external.change(name='Changed externally')
-            app.state.beam_x=150
+            app.state.stage_x_um=150
             self.assertFalse(app.persist_active())
             asyncio.run(app.open_project_path(project.path,discard=True))
             self.assertEqual(app.state.project_name,'Changed externally')
-            self.assertEqual(app.state.beam_x,saved_x)
+            self.assertEqual(app.state.stage_x_um,saved_x)
 
     def test_cancelled_and_stale_background_loads_preserve_current_scene(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -531,7 +522,7 @@ class WorkflowChecks(unittest.TestCase):
                 return original(source,*args,**kwargs)
             async def check():
                 with patch.object(VolumeSource,'preview',delayed):
-                    task=asyncio.create_task(app.load_sample(output,None))
+                    task=asyncio.create_task(app.load_sample(output,app.project))
                     await asyncio.to_thread(entered.wait,5)
                     app.cancel_volume_load();release.set()
                     await task
@@ -539,7 +530,7 @@ class WorkflowChecks(unittest.TestCase):
                 self.assertIn('cancelled',app.state.volume_error.lower())
                 entered.clear();release.clear()
                 with patch.object(VolumeSource,'preview',delayed):
-                    task=asyncio.create_task(app.load_sample(output,None))
+                    task=asyncio.create_task(app.load_sample(output,app.project))
                     await asyncio.to_thread(entered.wait,5)
                     app.state.sample_context='newer selection'
                     release.set();await task
